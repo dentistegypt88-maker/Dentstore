@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DentStore — إدارة المنصة</title>
+<meta name="robots" content="noindex">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#f2f4f8;--card:#fff;--ink:#1b2130;--mute:#6b7487;--line:#e2e6ee;--pri:#5b2a86;--pri2:#f1e9f8;--ok:#1a8a4a;--okbg:#e7f6ed;--warn:#a96500;--warnbg:#fff4e0;--bad:#c0392b;--badbg:#fdecea}
+*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+header{background:#2b1240;color:#fff;padding:14px 22px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header b{font-size:18px}header a{color:#e3c9f7}
+main{max-width:1250px;margin:0 auto;padding:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+h1{font-size:20px;margin:0 0 14px}h2{font-size:16px;margin:0 0 12px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px}.stat .l{color:var(--mute);font-size:12px}.stat .v{font-size:22px;font-weight:700;margin-top:4px}
+table{width:100%;border-collapse:collapse}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}th{background:#f8f9fc;font-size:12px;color:var(--mute)}
+.scroll{overflow:auto}
+input,select,textarea{font:inherit;padding:7px 9px;border:1px solid #cfd6e0;border-radius:7px;background:#fff;width:100%}
+label{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}.f{margin-bottom:10px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}.row>.f{flex:1;min-width:140px}
+button{font:inherit;padding:8px 14px;border-radius:7px;border:1px solid var(--pri);background:var(--pri);color:#fff;cursor:pointer;white-space:nowrap}
+button.s{background:#fff;color:var(--pri)}button.d{background:var(--bad);border-color:var(--bad)}button.sm{padding:4px 9px;font-size:12px}
+.tag{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600}.t-ok{background:var(--okbg);color:var(--ok)}.t-warn{background:var(--warnbg);color:var(--warn)}.t-bad{background:var(--badbg);color:var(--bad)}.t-info{background:var(--pri2);color:var(--pri)}
+.alert{padding:10px 12px;border-radius:8px;margin-bottom:12px}.a-info{background:var(--pri2)}.a-warn{background:var(--warnbg)}.a-bad{background:var(--badbg);color:var(--bad)}
+.tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}.tabs button{background:#fff;color:var(--ink);border-color:var(--line)}.tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.mute{color:var(--mute)}.b{font-weight:700}.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.modal{position:fixed;inset:0;background:#0007;display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;z-index:50;overflow:auto}.modal.hidden{display:none}.mbox{background:#fff;border-radius:12px;padding:20px;width:100%;max-width:640px}
+#toast{position:fixed;bottom:20px;left:20px;background:#2b1240;color:#fff;padding:10px 16px;border-radius:8px;z-index:60;display:none}
+code{background:#f3f0f7;padding:2px 6px;border-radius:5px;direction:ltr;display:inline-block}
+</style>
+</head>
+<body>
+<header><b>🛡️ DentStore — إدارة المنصة</b><span id="who"></span></header>
+<main id="view"><div class="card">⏳ جاري التحميل…</div></main>
+<div id="modal" class="modal hidden" onclick="if(event.target===this)closeModal()"><div class="mbox" id="mbody"></div></div>
+<div id="toast"></div>
+<script>
+{
+const SB_URL='https://ewbrnrzpafiuoolgpjqa.supabase.co',SB_KEY='sb_publishable_BtNacMZ7W39fjntrUp9Thg_JjOxrxYC';
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const d10=t=>t?String(t).slice(0,10):'—';
+const daysTo=t=>Math.ceil((new Date(t)-new Date())/864e5);
+let SB=null,TAB='shops',SHOPS=[],CODES=[],MSGS=[],MSG='';
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',3000)}
+window.openModal=h=>{$('#mbody').innerHTML=h;$('#modal').classList.remove('hidden')};
+window.closeModal=()=>{$('#modal').classList.add('hidden');$('#mbody').innerHTML=''};
+function download(name,content){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+
+async function init(){if(!window.supabase){$('#view').innerHTML='<div class="card alert a-bad">مش قادر أوصل للسيرفر — حدّث الصفحة.</div>';return}
+ SB=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,storageKey:'ds-admin-auth'}});
+ const {data:{session}}=await SB.auth.getSession();if(!session)return loginView();
+ const {data:ok}=await SB.rpc('is_platform_admin');if(!ok){MSG='الحساب ده مش مدير للمنصة.';await SB.auth.signOut();return loginView()}
+ $('#who').innerHTML=`${esc(session.user.email)} · <a href="javascript:logout()">خروج</a>`;await loadAll();render()}
+function loginView(){$('#who').innerHTML='';$('#view').innerHTML=`<div class="card" style="max-width:400px;margin:40px auto"><h1>🔐 دخول إدارة المنصة</h1>${MSG?`<div class="alert a-bad">${esc(MSG)}</div>`:''}<div class="f"><label>الإيميل</label><input id="l_e" type="email" dir="ltr"></div><div class="f"><label>كلمة السر</label><input id="l_p" type="password" onkeydown="if(event.key==='Enter')login()"></div><button onclick="login()" style="width:100%">دخول</button>
+ <p class="mute" style="font-size:12px;margin-top:12px">أول مرة؟ <a href="javascript:signup()">اعمل حساب لإيميل الإدارة</a> (لازم يكون إيميل متسجل كمدير للمنصة).</p></div>`}
+window.login=async()=>{const {error}=await SB.auth.signInWithPassword({email:$('#l_e').value.trim(),password:$('#l_p').value});if(error){MSG=/confirm/i.test(error.message)?'أكد الإيميل الأول من الرسالة اللي وصلتك':'بيانات غلط';return loginView()}MSG='';init()};
+window.signup=async()=>{const e=$('#l_e').value.trim(),p=$('#l_p').value;if(!e||p.length<6)return toast('اكتب الإيميل وكلمة سر 6 على الأقل');const {data,error}=await SB.auth.signUp({email:e,password:p});if(error){MSG=error.message;return loginView()}if(!data.session){MSG='✅ اتعمل الحساب — أكد الإيميل وبعدين ادخل';return loginView()}init()};
+window.logout=async()=>{await SB.auth.signOut();location.reload()};
+
+async function loadAll(){const [a,b,c]=await Promise.all([SB.rpc('admin_shops'),SB.from('signup_codes').select('*').order('created_at',{ascending:false}),SB.from('platform_messages').select('*').order('created_at',{ascending:false})]);
+ if(a.error)toast('خطأ: '+a.error.message);SHOPS=a.data||[];CODES=b.data||[];MSGS=c.data||[]}
+function stateTag(s){if(s.status==='suspended')return '<span class="tag t-bad">موقوف</span>';const d=daysTo(s.expires_at);if(d<0)return '<span class="tag t-bad">منتهي (للعرض بس)</span>';if(d<=7)return `<span class="tag t-warn">باقي ${d} يوم</span>`;return `<span class="tag t-ok">شغال · ${d} يوم</span>`}
+function render(){const tabs={shops:'🏪 المحلات',codes:'🎟️ أكواد التفعيل',msgs:'📢 الرسائل',backup:'🛟 النسخ الاحتياطية'};
+ $('#view').innerHTML=`<div class="tabs">${Object.entries(tabs).map(([k,v])=>`<button class="${TAB===k?'on':''}" onclick="TAB='${k}';render()">${v}</button>`).join('')}<button class="s" onclick="loadAll().then(render)">🔄 تحديث</button></div>`+({shops:vShops,codes:vCodes,msgs:vMsgs,backup:vBackup}[TAB])()}
+window.render=render;window.loadAll=loadAll;
+Object.defineProperty(window,'TAB',{get:()=>TAB,set:v=>TAB=v});
+
+function vShops(){const act=SHOPS.filter(s=>s.status==='active'&&daysTo(s.expires_at)>=0),exp=SHOPS.filter(s=>daysTo(s.expires_at)<0),soon=act.filter(s=>daysTo(s.expires_at)<=7);
+ return `<div class="grid"><div class="stat"><div class="l">كل المحلات</div><div class="v">${SHOPS.length}</div></div><div class="stat"><div class="l">شغالة</div><div class="v" style="color:var(--ok)">${act.length}</div></div><div class="stat"><div class="l">تجريبي</div><div class="v">${SHOPS.filter(s=>s.plan==='trial').length}</div></div><div class="stat"><div class="l">هتخلص خلال أسبوع</div><div class="v" style="color:var(--warn)">${soon.length}</div></div><div class="stat"><div class="l">منتهية / موقوفة</div><div class="v" style="color:var(--bad)">${exp.length+SHOPS.filter(s=>s.status==='suspended').length}</div></div></div>
+ <div class="alert a-info">🔒 لوحة الإدارة بتشوف بيانات الاشتراك بس (اسم المحل، المالك، المدة، عدد السجلات). مبيعات ومخزون وعملاء كل محل مش ظاهرين هنا.</div>
+ <div class="card scroll"><table><tr><th>المحل</th><th>المالك</th><th>الخطة</th><th>الحالة</th><th>ينتهي</th><th>مستخدمين</th><th>سجلات</th><th>آخر نسخة</th><th></th></tr>
+ ${SHOPS.map(s=>`<tr><td class="b">${esc(s.name)}<div class="mute" style="font-size:11px">من ${d10(s.created_at)}${s.code_used?' · '+esc(s.code_used):''}</div>${s.notes?`<div class="mute" style="font-size:11px">📝 ${esc(s.notes)}</div>`:''}</td><td style="font-size:12px" dir="ltr">${esc(s.owner_email||'')}<br>${esc(s.phone||'')}</td><td>${s.plan==='paid'?'<span class="tag t-ok">مدفوع</span>':'<span class="tag t-info">تجريبي</span>'}</td><td>${stateTag(s)}</td><td class="num">${d10(s.expires_at)}</td><td class="num">${s.users}</td><td class="num">${s.docs}</td><td class="num" style="font-size:12px">${s.last_backup?new Date(s.last_backup).toLocaleString('ar-EG'):'—'} <span class="mute">(${s.backups})</span></td>
+ <td><button class="sm" onclick="extendDlg('${s.id}')">⏱️ مدة</button> <button class="s sm" onclick="backupsDlg('${s.id}')">🛟 نسخ</button> <button class="${s.status==='active'?'d':''} sm" onclick="toggleShop('${s.id}')">${s.status==='active'?'إيقاف':'تفعيل'}</button></td></tr>`).join('')||'<tr><td colspan="9" class="mute">لسه مفيش محلات — اعمل كود تفعيل وابعته لصاحب المحل</td></tr>'}</table></div>`}
+window.extendDlg=id=>{const s=SHOPS.find(x=>x.id===id);openModal(`<h2>⏱️ ${esc(s.name)}</h2><p>ينتهي حاليًا: <b>${d10(s.expires_at)}</b></p>
+ <div class="row"><div class="f"><label>زوّد (يوم) — من النهارده لو منتهي</label><input id="x_d" type="number" value="30"></div><div class="f"><label>أو حدد تاريخ الانتهاء</label><input id="x_t" type="date"></div><div class="f"><label>الخطة</label><select id="x_p"><option value="trial" ${s.plan==='trial'?'selected':''}>تجريبي</option><option value="paid" ${s.plan==='paid'?'selected':''}>مدفوع</option></select></div></div>
+ <div class="f"><label>ملاحظات</label><input id="x_n" value="${esc(s.notes||'')}"></div><div class="row"><button onclick="saveExtend('${id}')">💾 حفظ</button><button class="s" onclick="closeModal()">إلغاء</button></div>`)};
+window.saveExtend=async id=>{const s=SHOPS.find(x=>x.id===id);let exp;if($('#x_t').value)exp=new Date($('#x_t').value+'T23:59:00');else{const base=new Date(Math.max(new Date(s.expires_at),new Date()));exp=new Date(base.getTime()+(+$('#x_d').value||0)*864e5)}
+ const {error}=await SB.from('shops').update({expires_at:exp.toISOString(),plan:$('#x_p').value,notes:$('#x_n').value.trim()}).eq('id',id);if(error)return toast('❌ '+error.message);closeModal();toast('✅ تم');await loadAll();render()};
+window.toggleShop=async id=>{const s=SHOPS.find(x=>x.id===id);const to=s.status==='active'?'suspended':'active';if(!confirm(to==='suspended'?`إيقاف "${s.name}"؟ محدش من المحل هيقدر يدخل (البيانات بتفضل محفوظة).`:`تفعيل "${s.name}"؟`))return;
+ const {error}=await SB.from('shops').update({status:to}).eq('id',id);if(error)return toast('❌ '+error.message);await loadAll();render()};
+window.backupsDlg=async id=>{const s=SHOPS.find(x=>x.id===id);const {data,error}=await SB.rpc('ds_list_backups',{s:id});if(error)return toast('❌ '+error.message);
+ openModal(`<h2>🛟 نسخ ${esc(s.name)}</h2><p class="mute">تقدر تاخد نسخة أو ترجّع المحل لنسخة (لو صاحب المحل طلب). محتوى النسخ مبيظهرش هنا — صاحب المحل بس اللي يقدر ينزّله.</p><button onclick="shopBackup('${id}')">📸 نسخة دلوقتي</button>
+ <div class="scroll" style="margin-top:10px"><table><tr><th>الوقت</th><th>النوع</th><th>سجلات</th><th>الحجم</th><th></th></tr>${(data||[]).map(b=>`<tr><td class="num">${new Date(b.taken_at).toLocaleString('ar-EG')}</td><td>${esc(b.kind)}</td><td class="num">${b.doc_count}</td><td class="num">${(b.bytes/1024).toFixed(0)} KB</td><td><button class="d sm" onclick="shopRestore(${b.id},'${esc(s.name)}')">↩️ استرجاع</button></td></tr>`).join('')||'<tr><td colspan="5" class="mute">لا يوجد</td></tr>'}</table></div><button class="s" style="margin-top:10px" onclick="closeModal()">إغلاق</button>`)};
+window.shopBackup=async id=>{const {error}=await SB.rpc('ds_backup_shop',{s:id,p_kind:'manual'});if(error)return toast('❌ '+error.message);toast('✅ اتاخدت نسخة');backupsDlg(id);loadAll()};
+window.shopRestore=async(bid,name)=>{if(!confirm(`ترجّع بيانات "${name}" للنسخة دي؟ اللي اتعمل بعدها هيتشال (هتتاخد نسخة من الوضع الحالي الأول).`))return;const {data,error}=await SB.rpc('ds_restore_backup',{p_id:bid});if(error)return toast('❌ '+error.message);toast('✅ اترجّع '+data+' سجل');closeModal();await loadAll();render()};
+
+function rcode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>A[x%A.length]).join('');return 'DS-'+r(4)+'-'+r(4)}
+function vCodes(){return `<div class="card"><h2>➕ أكواد جديدة</h2><div class="row"><div class="f"><label>النوع</label><select id="c_p"><option value="trial">تجريبي</option><option value="paid">مدفوع</option></select></div><div class="f"><label>المدة (يوم)</label><input id="c_d" type="number" value="14"></div><div class="f"><label>عدد الأكواد</label><input id="c_n" type="number" value="1"></div><div class="f"><label>الكود صالح للاستخدام لحد (اختياري)</label><input id="c_v" type="date"></div><div class="f"><label>ملاحظة (لمين)</label><input id="c_note"></div><div class="f" style="flex:0"><button onclick="genCodes()">توليد</button></div></div>
+ <p class="mute" style="font-size:12px;margin:0">الكود بيتستخدم مرة واحدة: إما لفتح محل جديد، أو صاحب محل موجود يجدد بيه من الإعدادات (المدة بتتضاف على الاشتراك).</p></div>
+ <div class="card scroll"><table><tr><th>الكود</th><th>النوع</th><th>المدة</th><th>الحالة</th><th>استخدمه</th><th>ملاحظة</th><th></th></tr>${CODES.map(c=>{const used=c.used_count>=c.max_uses,sh=SHOPS.find(s=>s.id===c.last_used_shop),dead=c.valid_until&&new Date(c.valid_until)<new Date();return `<tr><td><code>${esc(c.code)}</code></td><td>${c.plan==='paid'?'مدفوع':'تجريبي'}</td><td class="num">${c.days} يوم</td><td>${used?'<span class="tag t-ok">اتستخدم</span>':dead?'<span class="tag t-bad">منتهي</span>':'<span class="tag t-info">متاح</span>'}</td><td style="font-size:12px">${sh?esc(sh.name)+' · '+d10(c.last_used_at):'—'}</td><td style="font-size:12px">${esc(c.note||'')}</td><td>${used?'':`<button class="s sm" onclick="navigator.clipboard.writeText('${esc(c.code)}').then(()=>toast('اتنسخ'))">نسخ</button> <button class="d sm" onclick="delCode('${esc(c.code)}')">حذف</button>`}</td></tr>`}).join('')||'<tr><td colspan="7" class="mute">لا يوجد</td></tr>'}</table></div>`}
+window.genCodes=async()=>{const n=Math.min(50,+$('#c_n').value||1),days=+$('#c_d').value;if(!(days>0))return toast('اكتب المدة');const rows=Array.from({length:n},()=>({code:rcode(),plan:$('#c_p').value,days,note:$('#c_note').value.trim()||null,valid_until:$('#c_v').value?$('#c_v').value+'T23:59:00':null}));
+ const {error}=await SB.from('signup_codes').insert(rows);if(error)return toast('❌ '+error.message);toast(`✅ اتعمل ${n} كود`);await loadAll();render()};
+window.delCode=async c=>{if(!confirm('حذف الكود '+c+'؟'))return;const {error}=await SB.from('signup_codes').delete().eq('code',c);if(error)return toast('❌ '+error.message);await loadAll();render()};
+
+function vMsgs(){return `<div class="card"><h2>📢 رسالة جديدة</h2><p class="mute" style="margin-top:-6px">بتظهر فوق في البرنامج لكل المحلات أو لمحل واحد (تحديثات، صيانة، تذكير بالتجديد).</p><div class="row"><div class="f" style="flex:3"><label>النص</label><input id="m_t"></div><div class="f"><label>لمين</label><select id="m_s"><option value="">كل المحلات</option>${SHOPS.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div><div class="f"><label>النوع</label><select id="m_l"><option value="info">معلومة</option><option value="warn">تنبيه</option><option value="bad">مهم جدًا</option></select></div><div class="f" style="flex:0"><button onclick="addMsg()">نشر</button></div></div></div>
+ <div class="card scroll"><table><tr><th>الرسالة</th><th>لمين</th><th>التاريخ</th><th>الحالة</th><th></th></tr>${MSGS.map(m=>`<tr><td>${esc(m.text)}</td><td>${m.shop_id?esc(SHOPS.find(s=>s.id===m.shop_id)?.name||'—'):'الكل'}</td><td class="num">${d10(m.created_at)}</td><td>${m.active?'<span class="tag t-ok">ظاهرة</span>':'<span class="tag t-bad">مخفية</span>'}</td><td><button class="s sm" onclick="toggleMsg(${m.id},${!m.active})">${m.active?'إخفاء':'إظهار'}</button></td></tr>`).join('')||'<tr><td colspan="5" class="mute">لا يوجد</td></tr>'}</table></div>`}
+window.addMsg=async()=>{const t=$('#m_t').value.trim();if(!t)return toast('اكتب الرسالة');const {error}=await SB.from('platform_messages').insert({text:t,shop_id:$('#m_s').value||null,level:$('#m_l').value});if(error)return toast('❌ '+error.message);await loadAll();render()};
+window.toggleMsg=async(id,a)=>{await SB.from('platform_messages').update({active:a}).eq('id',id);await loadAll();render()};
+
+function vBackup(){const tot=SHOPS.reduce((a,s)=>a+s.backups,0);return `<div class="card"><h2>🛟 حماية البيانات</h2>
+ <ul style="line-height:2"><li>السيرفر بياخد <b>نسخة كاملة من كل محل لوحده كل يوم الساعة 3 الفجر</b> (بتوقيت مصر)، وبيحتفظ بآخر 14 نسخة لكل محل.</li><li>قبل أي استرجاع بيتاخد نسخة من الوضع الحالي تلقائيًا، فمفيش حاجة بتضيع.</li><li>المحل المنتهي اشتراكه بيتقفل على العرض بس — بياناته مش بتتمسح.</li><li>عدد النسخ المحفوظة دلوقتي: <b>${tot}</b></li></ul>
+ <div class="row"><button onclick="backupAll()">📸 نسخة لكل المحلات دلوقتي</button><button class="s" onclick="fullDownload()">⬇️ تنزيل نسخة كاملة للمنصة (ملف)</button></div>
+ <div class="alert a-warn" style="margin-top:12px">⚠️ ملف النسخة الكاملة فيه بيانات كل المحلات — احفظه في مكان آمن (هارد خارجي أو Google Drive خاص) ومتبعتهوش لحد. يُفضل تنزّله مرة كل أسبوع كنسخة خارج السيرفر.</div></div>`}
+window.backupAll=async()=>{const {data,error}=await SB.rpc('ds_backup_all');if(error)return toast('❌ '+error.message);toast(`✅ اتاخدت نسخة لـ ${data} محل`);await loadAll();render()};
+window.fullDownload=async()=>{toast('⏳ بيتجهز…');const {data,error}=await SB.rpc('admin_full_backup');if(error)return toast('❌ '+error.message);download('dentstore-platform-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(data));toast('✅ اتنزّل الملف')};
+window.toast=toast;
+init();
+}
+</script>
+</body>
+</html>

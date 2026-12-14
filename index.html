@@ -82,7 +82,7 @@ svg.bc{max-width:100%;height:auto}
 <body>
 <div class="app">
  <aside><div class="brand">🦷 DentStore<small>إدارة محل مستلزمات الأسنان</small></div><nav id="nav"></nav><div id="who" style="padding:10px 16px;font-size:12px;border-top:1px solid #ffffff22"></div><div id="sync">…</div></aside>
- <main id="view"><div class="card">جاري التحميل…</div></main>
+ <main><div id="banner"></div><div id="view"><div class="card">جاري التحميل…</div></div></main>
 </div>
 <div id="modal" class="modal hidden" onclick="if(event.target===this)closeModal()"><div class="mbox" id="mbody"></div></div>
 <div id="toast"></div>
@@ -116,7 +116,16 @@ const S={};COLS.forEach(c=>S[c]={});
 let db=null,mode='local',pendingRender=false;
 // ================== Supabase ==================
 const SB_URL='https://ewbrnrzpafiuoolgpjqa.supabase.co',SB_KEY='sb_publishable_BtNacMZ7W39fjntrUp9Thg_JjOxrxYC',STAFF_DOMAIN='staff.dentstore.app';
-let SB=null,SHOP=null,SHOPNAME='',MEMBERS=[],AUTHMODE='login',AUTHMSG='';
+let SB=null,SHOP=null,SHOPNAME='',SHOPINFO=null,MSGS=[],MEMBERS=[],AUTHMODE='login',AUTHMSG='';
+const expired=()=>SHOPINFO&&new Date(SHOPINFO.expires_at)<new Date();
+const daysLeft=()=>SHOPINFO?Math.ceil((new Date(SHOPINFO.expires_at)-new Date())/864e5):0;
+async function loadMsgs(){const {data}=await SB.from('platform_messages').select('*').eq('active',true).order('created_at',{ascending:false});MSGS=data||[]}
+async function reloadShopInfo(){const {data:sh}=await SB.from('shops').select('name,plan,expires_at,status').eq('id',SHOP).maybeSingle();if(!sh){logout();return}SHOPINFO=sh;SHOPNAME=sh.name;scheduleRender()}
+function bannerHTML(){if(!SHOPINFO||!CUR)return '';let h='';const d=daysLeft();
+ if(expired())h+=`<div class="alert a-bad">⛔ الاشتراك انتهى في ${esc(SHOPINFO.expires_at.slice(0,10))} — البرنامج دلوقتي للعرض بس، وبياناتك كلها محفوظة. ${CUR.role==='owner'?'<a href="#settings">جدّد بكود</a>':'كلم صاحب المحل.'}</div>`;
+ else if(d<=7)h+=`<div class="alert a-warn">⏳ الاشتراك${SHOPINFO.plan==='trial'?' التجريبي':''} هيخلص بعد ${d} يوم (${esc(SHOPINFO.expires_at.slice(0,10))}) ${CUR.role==='owner'?'— <a href="#settings">جدّد بكود</a>':''}</div>`;
+ else if(SHOPINFO.plan==='trial')h+=`<div class="alert a-info">🧪 نسخة تجريبية — فاضل ${d} يوم</div>`;
+ MSGS.forEach(m=>h+=`<div class="alert ${m.level==='warn'?'a-warn':m.level==='bad'?'a-bad':'a-info'}">📢 ${esc(m.text)}</div>`);return h}
 async function initStore(){
  if(!window.supabase){$('#view').innerHTML='<div class="card a-bad alert">مش قادر أوصل للسيرفر — اتأكد من النت وحدّث الصفحة.</div>';return}
  SB=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});mode='cloud';
@@ -130,7 +139,9 @@ async function loadShop(){
  const me=(m||[]).find(x=>x.active)||null;
  if(!me){if((m||[]).length){AUTHMSG='حسابك موقوف — كلم صاحب المحل';await SB.auth.signOut();AUTHMODE='login'}else AUTHMODE='shop';CUR=null;render();return}
  SHOP=me.shop_id;CUR={id:me.user_id,name:me.name,role:me.role,wh:me.wh||'',maxDisc:me.max_disc==null?'':me.max_disc,active:true};
- const {data:sh}=await SB.from('shops').select('name').eq('id',SHOP).maybeSingle();SHOPNAME=sh?.name||'';
+ const {data:sh}=await SB.from('shops').select('name,plan,expires_at,status').eq('id',SHOP).maybeSingle();
+ if(!sh){CUR=null;SHOP=null;AUTHMSG='المحل ده موقوف من إدارة المنصة — تواصل معاهم.';await SB.auth.signOut();AUTHMODE='login';render();return}
+ SHOPNAME=sh.name;SHOPINFO=sh;await loadMsgs();
  $('#view').innerHTML='<div class="card">⏳ جاري تحميل بيانات المحل…</div>';
  COLS.forEach(c=>S[c]={});let from=0;
  while(true){const {data,error:e}=await SB.from('docs').select('col,id,data').eq('shop_id',SHOP).range(from,from+999);if(e){toast('خطأ في التحميل: '+e.message);break}
@@ -139,6 +150,7 @@ async function loadShop(){
  SB.channel('docs-'+SHOP).on('postgres_changes',{event:'*',schema:'public',table:'docs',filter:'shop_id=eq.'+SHOP},p=>{
   if(p.eventType==='DELETE'){const o=p.old;if(o&&S[o.col])delete S[o.col][o.id]}else{const r=p.new;(S[r.col]=S[r.col]||{})[r.id]=r.data}_alc={};scheduleRender()})
  .on('postgres_changes',{event:'*',schema:'public',table:'members',filter:'shop_id=eq.'+SHOP},()=>loadMembers().then(()=>{const me=MEMBERS.find(x=>x.user_id===CUR.id);if(!me||!me.active){logout();return}CUR=Object.assign(CUR,{name:me.name,role:me.role,wh:me.wh||'',maxDisc:me.max_disc==null?'':me.max_disc});scheduleRender()}))
+ .on('postgres_changes',{event:'*',schema:'public',table:'shops',filter:'id=eq.'+SHOP},()=>reloadShopInfo())
  .subscribe(st=>{$('#sync').textContent=st==='SUBSCRIBED'?'☁️ متصل — كل الأجهزة بتتحدّث لحظيًا':'⚠️ '+st});
  if(CUR.wh){cart.wh=CUR.wh;pu.wh=CUR.wh;cw.wh=CUR.wh}
  log('دخول','');render();
@@ -148,6 +160,7 @@ async function put(col,obj){
  if(CUR&&!obj.createdBy&&!(S[col]||{})[obj.id])obj.createdBy=CUR.name;
  const clean=JSON.parse(JSON.stringify(obj));(S[col]=S[col]||{})[obj.id]=clean;_alc={};
  if(!SB)return;
+ if(expired()){const m='⛔ الاشتراك منتهي — مش هيتحفظ. جدّد الاشتراك';toast(m);throw new Error(m)}
  const {error}=await SB.from('docs').upsert({shop_id:SHOP,col,id:obj.id,data:clean});
  if(error){const msg=/row-level security|permission/i.test(error.message)?'🚫 مش مسموح لك بالعملية دي':'⚠️ لم يتم الحفظ: '+error.message;toast(msg);throw new Error(msg)}
 }
@@ -252,13 +265,14 @@ function render(){pendingRender=false;_alc={};
  if(CUR&&S.users[CUR.id])CUR=S.users[CUR.id];if(CUR&&CUR.active===false)CUR=null;
  document.body.classList.toggle('nocost',!can('cost'));if(CUR&&CUR.wh){cart.wh=CUR.wh;pu.wh=CUR.wh;cw.wh=CUR.wh;tr.from=CUR.wh}
  $('#who').innerHTML=CUR?`👤 ${esc(CUR.name)} — ${ROLES[CUR.role]}${CUR.wh?' — '+esc(whName(CUR.wh)):''}<br><a href="javascript:logout()" style="color:#9fe3f5">خروج</a>`:'';
- if(hasUsers()&&!CUR){$('#nav').innerHTML='';$('#view').innerHTML=vLogin();setTimeout(()=>{const e=$('#lg_p');e&&e.focus()},50);return}
+ if(hasUsers()&&!CUR){$('#nav').innerHTML='';$('#banner').innerHTML='';$('#view').innerHTML=vLogin();setTimeout(()=>{const e=$('#lg_p');e&&e.focus()},50);return}
  const act=page==='product'?'products':page==='customer'?'customers':page==='supplier'?'suppliers':page==='promos'?'products':page==='stockin'?'purchase':page;
  $('#nav').innerHTML=NAV.filter(n=>canPage(n[0])).map(([k,i,t])=>`<a href="#${k}" class="${act===k?'on':''}"><span>${i}</span>${t}</a>`).join('');
  const V={service:vService,users:vUsers,audit:vAudit,quotes:vQuotes,cheques:vCheques,promos:vPromos,cash:vCash,dash:vDash,pos:vPOS,stockin:vPurchase,purchase:vPurchase,stores:vStores,suppliers:vSuppliers,supplier:vSupplier,products:vProducts,product:vProduct,customers:vCustomers,customer:vCustomer,invoices:vInvoices,reports:vReports,settings:vSettings}[page]||vDash;
- $('#view').innerHTML=canPage(page)?V(arg?decodeURIComponent(arg):''):'<div class="card"><h2>🚫 مش مسموح لك تفتح الصفحة دي</h2><a href="#dash">رجوع للرئيسية</a></div>';updateLists();drawBarcodes($('#view'));
+ $('#banner').innerHTML=bannerHTML();$('#view').innerHTML=canPage(page)?V(arg?decodeURIComponent(arg):''):'<div class="card"><h2>🚫 مش مسموح لك تفتح الصفحة دي</h2><a href="#dash">رجوع للرئيسية</a></div>';updateLists();drawBarcodes($('#view'));
  const f=$('#view [autofocus]');f&&f.focus();
  if(page==='pos')recalc();
+ if($('#bk_list'))loadBackups();
 }
 window.addEventListener('hashchange',render);
 function updateLists(){$('#plist').innerHTML=Object.values(S.products).map(p=>`<option value="${esc(p.code+' — '+p.name)}">`).join('')}
@@ -947,14 +961,14 @@ function can(k){return !!(CUR&&ROLE_CAN[CUR.role]&&ROLE_CAN[CUR.role][k])}
 function canPage(pg){if(!CUR)return false;const a=ROLE_PAGES[CUR.role];if(pg==='users'||pg==='audit'||pg==='settings')return can('settings');return a==='*'||a.includes(pg)}
 const toEmail=v=>{v=String(v||'').trim().toLowerCase();return v.includes('@')?v:v+'@'+STAFF_DOMAIN};
 function vLogin(){const box=c=>`<div style="max-width:420px;margin:50px auto" class="card"><div style="text-align:center;font-size:40px">🦷</div><h1 style="text-align:center">DentStore</h1>${AUTHMSG?`<div class="alert a-warn">${esc(AUTHMSG)}</div>`:''}${c}</div>`;
- if(AUTHMODE==='shop')return box(`<h2>أهلاً! خطوة أخيرة</h2><p class="mute">هنعمل محلك، وإنت هتبقى المالك.</p><div class="f"><label>اسم المحل *</label><input id="au_shop" placeholder="مثلاً: مستلزمات الأسنان"></div><div class="f"><label>اسمك *</label><input id="au_name"></div><button onclick="doCreateShop()">✅ ابدأ</button> <a href="javascript:logout()" class="mute" style="margin-right:10px">خروج</a><input type="hidden" id="lg_p">`);
+ if(AUTHMODE==='shop')return box(`<h2>أهلاً! خطوة أخيرة</h2><p class="mute">هنعمل محلك، وإنت هتبقى المالك. محتاج كود التفعيل اللي إدارة المنصة بعتتهولك.</p><div class="f"><label>كود التفعيل *</label><input id="au_code" dir="ltr" placeholder="DS-XXXX-XXXX" style="text-transform:uppercase"></div><div class="f"><label>اسم المحل *</label><input id="au_shop" placeholder="مثلاً: مستلزمات الأسنان"></div><div class="f"><label>اسمك *</label><input id="au_name"></div><div class="f"><label>رقم تليفون المحل</label><input id="au_phone" inputmode="tel"></div><button onclick="doCreateShop()">✅ ابدأ</button> <a href="javascript:logout()" class="mute" style="margin-right:10px">خروج</a><input type="hidden" id="lg_p">`);
  if(AUTHMODE==='signup')return box(`<h2>حساب المالك (أول مرة بس)</h2><div class="f"><label>الإيميل *</label><input id="au_e" type="email" dir="ltr"></div><div class="f"><label>كلمة السر * (6 على الأقل)</label><input id="lg_p" type="password"></div><button onclick="doSignup()">إنشاء الحساب</button><p class="mute" style="margin-top:12px"><a href="javascript:AUTHMODE='login';AUTHMSG='';render()">عندي حساب — دخول</a></p>`);
  return box(`<div class="f"><label>اسم المستخدم أو الإيميل</label><input id="au_e" dir="ltr" autofocus onkeydown="if(event.key==='Enter')$('#lg_p').focus()"></div><div class="f"><label>كلمة السر</label><input id="lg_p" type="password" onkeydown="if(event.key==='Enter')doLogin()"></div><button onclick="doLogin()" style="width:100%;justify-content:center">دخول</button>
  <p class="mute" style="margin-top:14px;font-size:12px">الموظفين بيدخلوا باسم المستخدم اللي المالك عمله لهم. أول مرة تفتح البرنامج كمالك؟ <a href="javascript:AUTHMODE='signup';AUTHMSG='';render()">اعمل حساب المالك</a></p>`)}
 async function doLogin(){const e=toEmail($('#au_e').value),p=$('#lg_p').value;if(!e||!p)return toast('اكتب البيانات');const {error}=await SB.auth.signInWithPassword({email:e,password:p});if(error){AUTHMSG=/invalid/i.test(error.message)?'اسم المستخدم أو كلمة السر غلط':/confirm/i.test(error.message)?'لازم تأكد الإيميل الأول من الرسالة اللي وصلتك':error.message;render();return}AUTHMSG='';await loadShop()}
 async function doSignup(){const e=$('#au_e').value.trim(),p=$('#lg_p').value;if(!e.includes('@'))return toast('اكتب إيميل صحيح');if(p.length<6)return toast('كلمة السر 6 على الأقل');const {data,error}=await SB.auth.signUp({email:e,password:p});if(error){AUTHMSG=error.message;render();return}
  if(!data.session){AUTHMODE='login';AUTHMSG='✅ اتعمل الحساب — افتح الإيميل ودوس على رابط التأكيد، وبعدها ادخل.';render();return}await loadShop()}
-async function doCreateShop(){const s=$('#au_shop').value.trim(),n=$('#au_name').value.trim();if(!s||!n)return toast('اكتب اسم المحل واسمك');const {error}=await SB.rpc('ds_create_shop',{p_shop:s,p_name:n});if(error){toast('خطأ: '+error.message);return}
+async function doCreateShop(){const s=$('#au_shop').value.trim(),n=$('#au_name').value.trim(),code=$('#au_code').value.trim();if(!code)return toast('اكتب كود التفعيل');if(!s||!n)return toast('اكتب اسم المحل واسمك');const {error}=await SB.rpc('ds_create_shop',{p_shop:s,p_name:n,p_code:code,p_phone:$('#au_phone').value.trim()||null});if(error){AUTHMSG=error.message;render();return}AUTHMSG='';
  AUTHMODE='login';await loadShop();if(SHOP&&!S.settings.main)await put('settings',Object.assign(settings(),{shopName:s}))}
 async function logout(){try{await log('خروج','')}catch(e){}try{await SB.auth.signOut()}catch(e){}location.hash='';location.reload()}
 async function doLoginGate(){}
@@ -1030,6 +1044,14 @@ function rStock(){const W=rp.wh||'';const ps=Object.values(S.products);let vc=0,
  <div class="grid g4" style="margin-bottom:12px"><div class="stat"><div class="l">قيمة المخزون بالتكلفة</div><div class="v num">${money(vc)}</div></div><div class="stat"><div class="l">قيمته بسعر العميل المباشر</div><div class="v num">${money(vr)}</div></div><div class="stat"><div class="l">ربح متوقع</div><div class="v num ok">${money(vr-vc)}</div></div></div>
  <div class="card scroll"><table><tr><th>الكود</th><th>الصنف</th><th>القسم</th><th>الرصيد</th><th>حد الطلب</th><th>آخر سعر شراء</th><th>متوسط التكلفة</th><th>قيمة التكلفة</th><th>الحالة</th></tr>${ps.sort((a,b)=>stockOf(a,W)-stockOf(b,W)).map(p=>{const q=stockOf(p,W);return `<tr><td>${esc(p.code)}</td><td><a href="#product/${p.id}">${esc(p.name)}</a></td><td>${esc(p.category)}</td><td class="num">${q}</td><td class="num">${+p.minStock||0}</td><td class="num">${money(p.cost)}</td><td class="num">${money(avgCost(p))}</td><td class="num">${money(bv(p))}</td><td>${q<=0?'<span class="tag t-bad">نفد</span>':q<=(+p.minStock||0)?'<span class="tag t-warn">اطلب</span>':'<span class="tag t-ok">متوفر</span>'}</td></tr>`}).join('')}</table></div>`}
 
+// ---------- الاشتراك والنسخ الاحتياطية ----------
+async function redeemCode(){const c=$('#rn_code').value.trim();if(!c)return toast('اكتب الكود');const {data,error}=await SB.rpc('ds_redeem_code',{p_code:c});if(error)return toast('❌ '+error.message);toast('✅ اتجدد الاشتراك لحد '+String(data).slice(0,10));await reloadShopInfo();render()}
+async function loadBackups(){const e=$('#bk_list');if(!e||!SB||!SHOP)return;const {data,error}=await SB.rpc('ds_list_backups',{s:SHOP});if(error){e.innerHTML='<span class="mute">مش متاح لدورك</span>';return}
+ const K={auto:'تلقائية',manual:'يدوية','before-restore':'قبل الاسترجاع'};e.innerHTML=`<div class="scroll"><table><tr><th>الوقت</th><th>النوع</th><th>عدد السجلات</th><th>الحجم</th><th></th></tr>${(data||[]).map(b=>`<tr><td class="num">${new Date(b.taken_at).toLocaleString('ar-EG')}</td><td>${K[b.kind]||esc(b.kind)}</td><td class="num">${b.doc_count}</td><td class="num">${(b.bytes/1024).toFixed(0)} KB</td><td>${CUR.role==='owner'?`<button class="s sm" onclick="downloadBackup(${b.id},'${b.taken_at.slice(0,10)}')">⬇️ تنزيل</button> <button class="d sm" onclick="restoreBackup(${b.id},'${new Date(b.taken_at).toLocaleString('ar-EG')}')">↩️ استرجاع</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="mute">لسه مفيش نسخ — أول نسخة تلقائية بالليل، أو دوس "نسخة دلوقتي"</td></tr>'}</table></div>`}
+async function backupNow(){const {error}=await SB.rpc('ds_backup_shop',{s:SHOP,p_kind:'manual'});if(error)return toast('❌ '+error.message);toast('✅ اتاخدت نسخة احتياطية');loadBackups()}
+async function downloadBackup(id,d){const {data,error}=await SB.rpc('ds_download_backup',{p_id:id});if(error)return toast('❌ '+error.message);const o={};(data||[]).forEach(r=>{(o[r.col]=o[r.col]||{})[r.id]=r.data});download('dentstore-'+(SHOPNAME||'shop')+'-'+d+'.json',JSON.stringify(o),'application/json')}
+async function restoreBackup(id,when){if(!(await ask(`هترجّع كل بيانات المحل لحالتها يوم <b>${esc(when)}</b>. أي حاجة اتعملت بعد كده هتتشال (بس السيرفر هياخد نسخة من الوضع الحالي قبل الاسترجاع عشان تقدر ترجع لها). متأكد؟`,'استرجاع',true)))return;
+ const {data,error}=await SB.rpc('ds_restore_backup',{p_id:id});if(error)return toast('❌ '+error.message);toast('✅ اترجّع '+data+' سجل — بيتحمّل من جديد');setTimeout(()=>location.reload(),1200)}
 // ---------- الإعدادات ----------
 function vSettings(){const s=settings();return `<h1>⚙️ الإعدادات</h1><div class="card"><h2>بيانات المحل (بتظهر في الفاتورة)</h2>
  <div class="row"><div class="f"><label>اسم المحل</label><input id="st_name" value="${esc(s.shopName)}"></div><div class="f"><label>التليفون</label><input id="st_phone" value="${esc(s.phone)}"></div><div class="f"><label>العنوان</label><input id="st_addr" value="${esc(s.address)}"></div></div></div>
@@ -1040,6 +1062,9 @@ function vSettings(){const s=settings();return `<h1>⚙️ الإعدادات</h
  <div class="row" style="margin-top:10px"><div class="f"><label>تنبيه الصلاحية قبلها بـ (يوم)</label><input id="st_exp" type="number" value="${s.expiryDays}"></div><div class="f"><label>حد الطلب الافتراضي</label><input id="st_min" type="number" value="${s.minStock}"></div></div>
  <button onclick="applyMargins()" class="s">تطبيق الهوامش دي على كل الأصناف الموجودة وإعادة التسعير</button></div>
  <button onclick="saveSettings()">💾 حفظ الإعدادات</button>
+ ${SHOPINFO?`<div class="card" style="margin-top:16px"><h2>💳 الاشتراك</h2><table><tr><td class="mute">المحل</td><td class="b">${esc(SHOPNAME)}</td><td class="mute">النوع</td><td>${SHOPINFO.plan==='paid'?'مدفوع':'تجريبي'}</td><td class="mute">ساري لحد</td><td class="b ${expired()?'bad':''}">${esc(SHOPINFO.expires_at.slice(0,10))} ${expired()?'(منتهي)':'(فاضل '+daysLeft()+' يوم)'}</td></tr></table>
+ ${CUR&&CUR.role==='owner'?`<div class="row" style="margin-top:10px"><div class="f"><label>كود تجديد من إدارة المنصة</label><input id="rn_code" dir="ltr" placeholder="DS-XXXX-XXXX"></div><div class="f" style="flex:0"><button onclick="redeemCode()">🔄 تجديد</button></div></div>`:''}</div>
+ <div class="card"><h2>🛟 النسخ الاحتياطية</h2><p class="mute">السيرفر بياخد نسخة كاملة من بيانات المحل لوحده كل يوم الساعة 3 الفجر، وبيحتفظ بآخر 14 نسخة. تقدر كمان تاخد نسخة دلوقتي، أو تنزّلها على جهازك، أو ترجّع المحل لأي نسخة.</p><div class="row"><button class="s" onclick="backupNow()">📸 نسخة دلوقتي</button></div><div id="bk_list" style="margin-top:10px"><span class="mute">⏳ ...</span></div></div>`:''}
  <div class="card" style="margin-top:16px"><h2>👤 المستخدمين والصلاحيات</h2><p class="mute">اعمل حساب لكل موظف بدوره وفرعه ورقم سري، وتابع كل اللي بيعمله في سجل النشاط.</p><a class="btn" href="#users">إدارة المستخدمين</a> <a class="btn s" href="#audit">📜 سجل النشاط</a></div>
  <div class="card" style="margin-top:16px"><h2>نسخة احتياطية</h2><p class="mute">${mode==='cloud'?'البيانات محفوظة على السحابة تلقائيًا. خد نسخة احتياطية كل فترة للاطمئنان.':'⚠️ البيانات محفوظة على الجهاز ده بس — خد نسخة احتياطية باستمرار.'}</p>
  <div class="row"><button class="s" onclick="exportData()">⬇️ تصدير نسخة (JSON)</button><label class="btn s" style="margin:0">⬆️ استرجاع نسخة<input type="file" accept=".json" style="display:none" onchange="importData(this.files[0])"></label></div></div>`}
