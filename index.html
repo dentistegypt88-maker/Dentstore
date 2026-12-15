@@ -259,7 +259,7 @@ function whOpts(v){return WH().map(w=>`<option value="${w.id}" ${w.id===v?'selec
 function methodOpts(v){return METHODS.map(m=>`<option ${m===v?'selected':''}>${m}</option>`).join('')}
 
 // ================== الواجهة ==================
-const NAV=[['dash','🏠','الرئيسية'],['pos','🧾','فاتورة بيع'],['quotes','📝','عروض الأسعار'],['purchase','📥','فاتورة شراء'],['products','📦','الأصناف'],['stores','🏬','المخازن والفروع'],['service','🔧','الضمان والصيانة'],['customers','👥','العملاء'],['suppliers','🏭','الموردين'],['invoices','📄','فواتير البيع'],['cash','💰','الخزنة والمصروفات'],['cheques','🏦','الشيكات'],['reports','📊','التقارير'],['settings','⚙️','الإعدادات']];
+const NAV=[['dash','🏠','الرئيسية'],['pos','🧾','فاتورة بيع'],['quotes','📝','عروض الأسعار'],['purchase','📥','فاتورة شراء'],['products','📦','الأصناف'],['stores','🏬','المخازن والفروع'],['service','🔧','الضمان والصيانة'],['customers','👥','العملاء'],['suppliers','🏭','الموردين'],['invoices','📄','فواتير البيع'],['cash','💰','الخزنة والمصروفات'],['cheques','🏦','الشيكات'],['reports','📊','التقارير'],['users','👤','الموظفين والصلاحيات'],['audit','📜','سجل النشاط'],['settings','⚙️','الإعدادات']];
 function render(){pendingRender=false;_alc={};
  const [page,arg]=(location.hash.slice(1)||'dash').split('/');
  if(hasUsers()&&!CUR){try{const id=sessionStorage.getItem('ds_user');if(S.users[id]&&S.users[id].active!==false)CUR=S.users[id]}catch(e){}}
@@ -294,7 +294,7 @@ function vDash(){
  const pm=prevMonth(m);
  return `<h1>الرئيسية — ${esc(s.shopName)}</h1>
  ${+t.slice(8)<=5?`<div class="alert a-info">📅 تقرير مديونيات شهر <b>${pm}</b> جاهز — <a href="#reports/debt-${pm}">افتح التقرير</a> ${s.ownerPhone?waBtn(s.ownerPhone,waOwnerReport(pm),'ابعته لي واتساب'):''}</div>`:''}
- ${chequesDue(7).length?`<div class="alert a-warn">🏦 عندك ${chequesDue(7).length} شيك مستحق خلال أسبوع أو فات ميعاده — <a href="#cheques">افتح الشيكات</a></div>`:''}${Object.values(S.quotes||{}).filter(q=>q.status==='open'&&q.validUntil>=today()).length?`<div class="alert a-info">📝 ${Object.values(S.quotes||{}).filter(q=>q.status==='open'&&q.validUntil>=today()).length} عرض سعر مفتوح مستني رد — <a href="#quotes">تابعهم</a></div>`:''}${prods.length===0?`<div class="alert a-info">👋 أهلاً! ابدأ بـ <a href="#settings">ضبط هوامش الربح</a> ثم <a href="#products">إضافة الأصناف</a> وبعدها <a href="#customers">العملاء</a>.</div>`:''}
+ ${CUR&&CUR.role==='owner'&&MEMBERS.length<=1?`<div class="alert a-info">👤 لسه مضفتش موظفين — <a href="#users">ضيف موظف وحدد وظيفته</a> (هيدخل بـ <b dir="ltr">اسمه@${esc(SHOPINFO&&SHOPINFO.handle||'')}</b> وكلمة سر 12345).</div>`:''}${chequesDue(7).length?`<div class="alert a-warn">🏦 عندك ${chequesDue(7).length} شيك مستحق خلال أسبوع أو فات ميعاده — <a href="#cheques">افتح الشيكات</a></div>`:''}${Object.values(S.quotes||{}).filter(q=>q.status==='open'&&q.validUntil>=today()).length?`<div class="alert a-info">📝 ${Object.values(S.quotes||{}).filter(q=>q.status==='open'&&q.validUntil>=today()).length} عرض سعر مفتوح مستني رد — <a href="#quotes">تابعهم</a></div>`:''}${prods.length===0?`<div class="alert a-info">👋 أهلاً! ابدأ بـ <a href="#settings">ضبط هوامش الربح</a> ثم <a href="#products">إضافة الأصناف</a> وبعدها <a href="#customers">العملاء</a>.</div>`:''}
  <div class="grid g4" style="margin-bottom:16px">
   <div class="stat"><div class="l">مبيعات اليوم</div><div class="v num">${money(sum(inv.filter(i=>i.date===t),'total')-sum(rT,'total'))}</div></div>
   <div class="stat"><div class="l">مبيعات الشهر</div><div class="v num">${money(sum(mi,'total')-sum(rM,'total'))}</div></div>
