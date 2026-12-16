@@ -9,18 +9,20 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <meta name="theme-color" content="#10324a">
 <style>
-:root{--bg:#f4f6f9;--card:#fff;--ink:#1d2433;--mute:#6b7487;--line:#e3e7ee;--pri:#0f6e8c;--pri2:#e6f3f7;--ok:#1a8a4a;--okbg:#e7f6ed;--warn:#b26a00;--warnbg:#fff4e0;--bad:#c0392b;--badbg:#fdecea}
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1d2433;--mute:#6b7487;--line:#e3e7ee;--pri:#0f6e8c;--pri2:#e6f3f7;--ok:#1a8a4a;--okbg:#e7f6ed;--warn:#b26a00;--warnbg:#fff4e0;--bad:#c0392b;--badbg:#fdecea;--side:#10324a;--sideink:#dfe9f1;--acc:#5fd1f0;--field:#fff;--fline:#cfd6e0;--soft:#f8fbfd;--th:#f8fafc;--hover:#fafcff;--infoink:#0b4f66;--warnink:#7a4a00;color-scheme:light}
+:root[data-dark]{color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;font-family:"Segoe UI",Tahoma,"Noto Sans Arabic",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
 .app{display:flex;min-height:100vh}
-aside{width:200px;background:#10324a;color:#fff;flex-shrink:0;position:sticky;top:0;height:100vh;overflow:auto}
+aside{width:200px;background:var(--side);color:#fff;flex-shrink:0;position:sticky;top:0;height:100vh;overflow:auto}
 aside .brand{padding:18px 16px;font-weight:700;font-size:17px;border-bottom:1px solid #ffffff22}
 aside .brand small{display:block;font-weight:400;font-size:11px;opacity:.7;margin-top:4px}
-#nav a{display:flex;gap:10px;align-items:center;padding:11px 16px;color:#dfe9f1;text-decoration:none;border-right:3px solid transparent}
+#nav a{display:flex;gap:10px;align-items:center;padding:11px 16px;color:var(--sideink);text-decoration:none;border-right:3px solid transparent}
 #nav a:hover{background:#ffffff12}
-#nav a.on{background:#ffffff1c;border-right-color:#5fd1f0;color:#fff;font-weight:600}
+#nav a.on{background:#ffffff1c;border-right-color:var(--acc);color:#fff;font-weight:600}
 #sync{padding:12px 16px;font-size:11px;opacity:.75}
 main{flex:1;padding:20px 24px;min-width:0}
+main a{color:var(--pri)}
 h1{font-size:20px;margin:0 0 16px}
 h2{font-size:16px;margin:0 0 12px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
@@ -31,36 +33,36 @@ h2{font-size:16px;margin:0 0 12px}
 .stat .l{color:var(--mute);font-size:12px}.stat .v{font-size:21px;font-weight:700;margin-top:4px}
 table{width:100%;border-collapse:collapse}
 th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
-th{background:#f8fafc;font-size:12px;color:var(--mute);font-weight:600;position:sticky;top:0}
-tr:hover td{background:#fafcff}
+th{background:var(--th);font-size:12px;color:var(--mute);font-weight:600;position:sticky;top:0}
+tr:hover td{background:var(--hover)}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
-input,select,textarea{font:inherit;padding:7px 9px;border:1px solid #cfd6e0;border-radius:7px;background:#fff;width:100%}
-input:focus,select:focus,textarea:focus{outline:2px solid #5fd1f055;border-color:var(--pri)}
+input,select,textarea{font:inherit;padding:7px 9px;border:1px solid var(--fline);border-radius:7px;background:var(--field);color:var(--ink);width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(--pri) 35%,transparent);border-color:var(--pri)}
 label{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
 .f{margin-bottom:10px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
 .row>.f{flex:1;min-width:140px}
 button,.btn{font:inherit;padding:8px 14px;border-radius:7px;border:1px solid var(--pri);background:var(--pri);color:#fff;cursor:pointer;text-decoration:none;display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
-button.s,.btn.s{background:#fff;color:var(--pri)}
+button.s,.btn.s{background:var(--card);color:var(--pri)}
 button.d{background:var(--bad);border-color:var(--bad)}
 button.sm{padding:4px 9px;font-size:12px}
 button:disabled{opacity:.5;cursor:not-allowed}
 .tag{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600}
 .t-ok{background:var(--okbg);color:var(--ok)}.t-warn{background:var(--warnbg);color:var(--warn)}.t-bad{background:var(--badbg);color:var(--bad)}.t-info{background:var(--pri2);color:var(--pri)}
 .alert{padding:10px 12px;border-radius:8px;margin-bottom:12px}
-.a-warn{background:var(--warnbg);color:#7a4a00}.a-bad{background:var(--badbg);color:var(--bad)}.a-info{background:var(--pri2);color:#0b4f66}
+.a-warn{background:var(--warnbg);color:var(--warnink)}.a-bad{background:var(--badbg);color:var(--bad)}.a-info{background:var(--pri2);color:var(--infoink)}
 .mute{color:var(--mute)}.bad{color:var(--bad)}.ok{color:var(--ok)}.b{font-weight:700}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .toolbar input,.toolbar select{width:auto;min-width:180px}
 .tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
-.tabs button{background:#fff;color:var(--ink);border-color:var(--line)}
+.tabs button{background:var(--card);color:var(--ink);border-color:var(--line)}
 .tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
 .modal{position:fixed;inset:0;background:#0007;display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;z-index:50;overflow:auto}
 .modal.hidden{display:none}
-.mbox{background:#fff;border-radius:12px;padding:20px;width:100%;max-width:720px}
-#toast{position:fixed;bottom:20px;left:20px;background:#10324a;color:#fff;padding:10px 16px;border-radius:8px;z-index:60;display:none}
-.ac{position:relative}.acl{position:absolute;top:calc(100% + 2px);right:0;left:0;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0002;max-height:360px;overflow:auto;z-index:30;display:none}
-.acl .it{padding:8px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #f0f2f5;align-items:center}.acl .it:hover,.acl .it.on{background:var(--pri2)}.acl .it.out{opacity:.55}.acl mark{background:#ffe58a;padding:0}.acl .sub{font-size:11px;color:var(--mute)}
+.mbox{background:var(--card);color:var(--ink);border-radius:12px;padding:20px;width:100%;max-width:720px}
+#toast{position:fixed;bottom:20px;left:20px;background:var(--side);color:#fff;padding:10px 16px;border-radius:8px;z-index:60;display:none}
+.ac{position:relative}.acl{position:absolute;top:calc(100% + 2px);right:0;left:0;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0002;max-height:360px;overflow:auto;z-index:30;display:none;background:var(--card)}
+.acl .it{padding:8px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);align-items:center}.acl .it:hover,.acl .it.on{background:var(--pri2)}.acl .it.out{opacity:.55}.acl mark{background:#ffe58a;padding:0}.acl .sub{font-size:11px;color:var(--mute)}
 .nocost .cost{display:none!important}
 .scan{font-size:18px;padding:11px;border:2px solid var(--pri)}
 .tot{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line)}
@@ -260,12 +262,12 @@ function methodOpts(v){return METHODS.map(m=>`<option ${m===v?'selected':''}>${m
 
 // ================== الواجهة ==================
 const NAV=[['dash','🏠','الرئيسية'],['pos','🧾','فاتورة بيع'],['quotes','📝','عروض الأسعار'],['purchase','📥','فاتورة شراء'],['products','📦','الأصناف'],['stores','🏬','المخازن والفروع'],['service','🔧','الضمان والصيانة'],['customers','👥','العملاء'],['suppliers','🏭','الموردين'],['invoices','📄','فواتير البيع'],['cash','💰','الخزنة والمصروفات'],['cheques','🏦','الشيكات'],['reports','📊','التقارير'],['hr','🕘','الحضور والطلبات'],['kiosk','🪪','جهاز الحضور'],['hrreport','📋','تقرير HR'],['users','👤','الموظفين والصلاحيات'],['audit','📜','سجل النشاط'],['settings','⚙️','الإعدادات']];
-function render(){pendingRender=false;_alc={};
+function render(){pendingRender=false;applyTheme(curTheme());_alc={};
  const [page,arg]=(location.hash.slice(1)||'dash').split('/');
  if(hasUsers()&&!CUR){try{const id=sessionStorage.getItem('ds_user');if(S.users[id]&&S.users[id].active!==false)CUR=S.users[id]}catch(e){}}
  if(CUR&&S.users[CUR.id])CUR=S.users[CUR.id];if(CUR&&CUR.active===false)CUR=null;
  document.body.classList.toggle('nocost',!can('cost'));if(CUR&&CUR.wh){cart.wh=CUR.wh;pu.wh=CUR.wh;cw.wh=CUR.wh;tr.from=CUR.wh}
- $('#who').innerHTML=CUR?`👤 ${esc(CUR.name)} — ${ROLES[CUR.role]}${CUR.wh?' — '+esc(whName(CUR.wh)):''}${CUR.username&&SHOPINFO&&SHOPINFO.handle?'<br><span dir="ltr" style="opacity:.75">'+esc(CUR.username+'@'+SHOPINFO.handle)+'</span>':''}<br><a href="javascript:changePwDialog()" style="color:#9fe3f5">كلمة السر</a> · <a href="javascript:logout()" style="color:#9fe3f5">خروج</a>`:'';
+ $('#who').innerHTML=CUR?`👤 ${esc(CUR.name)} — ${ROLES[CUR.role]}${CUR.wh?' — '+esc(whName(CUR.wh)):''}${CUR.username&&SHOPINFO&&SHOPINFO.handle?'<br><span dir="ltr" style="opacity:.75">'+esc(CUR.username+'@'+SHOPINFO.handle)+'</span>':''}<br><a href="javascript:themeDialog()" style="color:var(--acc)">🎨 الألوان</a> · <a href="javascript:changePwDialog()" style="color:var(--acc)">كلمة السر</a> · <a href="javascript:logout()" style="color:var(--acc)">خروج</a>`:'';
  if(hasUsers()&&!CUR){$('#nav').innerHTML='';$('#banner').innerHTML='';$('#view').innerHTML=vLogin();setTimeout(()=>{const e=$('#lg_p');e&&e.focus()},50);return}
  const act=page==='product'?'products':page==='customer'?'customers':page==='supplier'?'suppliers':page==='promos'?'products':page==='stockin'?'purchase':page;
  $('#nav').innerHTML=NAV.filter(n=>canPage(n[0])).map(n=>n[0]==='hrreport'&&HR.pending?[n[0],n[1],n[2]+' 🔴'+HR.pending]:n).map(([k,i,t])=>`<a href="#${k}" class="${act===k?'on':''}"><span>${i}</span>${t}</a>`).join('');
@@ -335,11 +337,11 @@ function productForm(id){
  <div class="f"><label>الوحدة</label><input id="pf_unit" value="${esc(p.unit||'')}" placeholder="قطعة / علبة / جهاز"></div>
  <div class="f"><label>كود الصنف</label><input id="pf_code" value="${esc(p.code)}"></div>
  <div class="f"><label>الباركود (امسح باركود المنتج أو اترك المولّد)</label><input id="pf_bc" value="${esc(p.barcode||'')}"></div></div>
- <div class="card" style="background:#f8fbfd"><b>💲 التسعير التلقائي</b> <span class="mute">— اكتب سعر الشراء وهامش الربح لكل شريحة والسعر يتحسب لوحده (وتقدر تعدّل السعر مباشرة)</span>
+ <div class="card" style="background:var(--soft)"><b>💲 التسعير التلقائي</b> <span class="mute">— اكتب سعر الشراء وهامش الربح لكل شريحة والسعر يتحسب لوحده (وتقدر تعدّل السعر مباشرة)</span>
  <div class="row" style="margin-top:10px"><div class="f"><label>سعر الشراء (التكلفة) *</label><input id="pf_cost" type="number" step="any" value="${p.cost}" oninput="pfCalc()"></div><div class="f"><label>حد الطلب (تنبيه نقص)</label><input id="pf_min" type="number" step="any" value="${p.minStock??''}"></div></div>
  <table><tr><th>الشريحة</th><th>هامش الربح %</th><th>سعر البيع</th><th>ربح القطعة</th></tr>
  ${Object.keys(TIERS).map(t=>`<tr><td>${TIERS[t]}</td><td><input id="pf_m_${t}" type="number" step="any" value="${p.margins?.[t]??''}" oninput="pfCalc()"></td><td><input id="pf_p_${t}" type="number" step="any" value="${p.prices?.[t]??''}" oninput="pfRev('${t}')"></td><td class="num" id="pf_g_${t}"></td></tr>`).join('')}</table></div>
- <div class="card" style="background:#f3faf5"><b>📥 ${id?'إضافة كمية جديدة (توريد)':'رصيد افتتاحي'}</b> <span class="mute">— اختياري${id?` · الرصيد الحالي ${stockOf(p)}`:''}</span>
+ <div class="card" style="background:var(--soft)"><b>📥 ${id?'إضافة كمية جديدة (توريد)':'رصيد افتتاحي'}</b> <span class="mute">— اختياري${id?` · الرصيد الحالي ${stockOf(p)}`:''}</span>
  <div class="row" style="margin-top:8px"><div class="f"><label>الكمية</label><input id="pf_oq" type="number" step="any" oninput="pfAddMsg('${id||''}')"></div>${id?`<div class="f"><label>سعر شراء الكمية دي</label><input id="pf_oc" type="number" step="any" value="${p.cost}" oninput="pfAddMsg('${id}')"></div>`:''}<div class="f"><label>تاريخ الصلاحية</label><input id="pf_oe" type="date"></div><div class="f"><label>المخزن</label><select id="pf_ow">${whOpts('main')}</select></div><div class="f"><label>رقم التشغيلة</label><input id="pf_ob"></div>${id?`<div class="f"><label>المورد</label><input id="pf_os"></div>`:''}</div>
  ${id?`<div id="pf_addmsg"></div><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="pf_orp" style="width:auto" checked> لو السعر اتغير، حدّث أسعار البيع حسب السعر الجديد وهوامش الربح</label>`:''}</div>
  <div class="row"><div class="f"><label style="color:var(--ink)"><input type="checkbox" id="pf_sr" style="width:auto" ${p.trackSerial?'checked':''}> الصنف ده ليه رقم تسلسلي (سيريال) — للأجهزة</label></div><div class="f"><label>مدة الضمان (شهور)</label><input id="pf_wm" type="number" value="${p.warrantyMonths||''}"></div></div>
@@ -627,7 +629,7 @@ function customerForm(id,fromPos){const c=id?S.customers[id]:{type:'retail'};ope
  <div class="row"><div class="f"><label>رقم التليفون * (إجباري)</label><input id="cf_phone" inputmode="tel" value="${esc(c.phone||'')}" placeholder="01xxxxxxxxx"></div><div class="f"><label>تليفون تاني</label><input id="cf_phone2" inputmode="tel" value="${esc(c.phone2||'')}"></div><div class="f"><label>العنوان / المنطقة</label><input id="cf_addr" value="${esc(c.address||'')}"></div></div>
  <div class="row"><div class="f"><label>رصيد افتتاحي (موجب = عليه لينا · سالب = له علينا)</label><input id="cf_open" type="number" step="any" value="${c.opening||''}"></div><div class="f"><label>حد الائتمان (0 = بدون)</label><input id="cf_lim" type="number" step="any" value="${c.creditLimit||''}"></div></div>
  <div class="row"><div class="f"><label>المندوب المسؤول عنه</label><select id="cf_rep"><option value="">— بدون —</option>${Object.values(S.customers).filter(r=>r.type==='rep'&&r.id!==id).map(r=>`<option value="${r.id}" ${c.repId===r.id?'selected':''}>${esc(r.code+' — '+r.name)}</option>`).join('')}</select></div></div>
- <div class="card" style="background:#f8fbfd"><b>لو النوع "مندوب":</b> <span class="mute">عمولته وهدفه الشهري</span><div class="row" style="margin-top:8px"><div class="f"><label>عمولة % على مبيعات عملائه</label><input id="cf_com" type="number" step="any" value="${c.comPct||''}"></div><div class="f"><label>عمولة % على التحصيل</label><input id="cf_col" type="number" step="any" value="${c.colPct||''}"></div><div class="f"><label>الهدف الشهري (مبيعات)</label><input id="cf_tg" type="number" step="any" value="${c.target||''}"></div></div></div>
+ <div class="card" style="background:var(--soft)"><b>لو النوع "مندوب":</b> <span class="mute">عمولته وهدفه الشهري</span><div class="row" style="margin-top:8px"><div class="f"><label>عمولة % على مبيعات عملائه</label><input id="cf_com" type="number" step="any" value="${c.comPct||''}"></div><div class="f"><label>عمولة % على التحصيل</label><input id="cf_col" type="number" step="any" value="${c.colPct||''}"></div><div class="f"><label>الهدف الشهري (مبيعات)</label><input id="cf_tg" type="number" step="any" value="${c.target||''}"></div></div></div>
  <div class="f"><label>ملاحظات</label><input id="cf_notes" value="${esc(c.notes||'')}"></div>
  <div class="row"><button onclick="saveCustomer('${id||''}',${fromPos?'true':'false'})">💾 حفظ</button><button class="s" onclick="closeModal()">إلغاء</button></div>`)}
 async function saveCustomer(id,fromPos){const g=k=>$('#cf_'+k).value.trim();if(!g('name'))return toast('اكتب الاسم');const ph=digits(g('phone'));if(ph.length<8)return toast('⚠️ رقم التليفون إجباري (8 أرقام على الأقل)');
@@ -1173,7 +1175,7 @@ function hrTabSite(){if(!HRS){hrSitesLoad();return '<div class="card">⏳ …</d
  <p class="mute" style="font-size:12px;margin:4px 0 10px">لو مش مختار ولا واحدة، الموظف بيسجل بالزرار من موبايله بس. وفي كل الحالات الساعة بتتسجل من السيرفر مش من الموبايل.</p>
  <div class="row"><div class="f"><label>لو اخترت أكتر من طريقة</label><select id="hm_mode"><option value="all" ${c.mode==='all'?'selected':''}>لازم كلهم مع بعض (أأمن)</option><option value="any" ${c.mode==='any'?'selected':''}>يكفي واحدة منهم</option></select></div><div class="f"><label>المسافة المسموحة من المحل (متر)</label><input id="hm_r" type="number" value="${c.radius_m||100}"></div><div class="f" style="flex:0"><button onclick="hrSaveCfg()">💾 حفظ</button></div></div></div>
  <div class="card"><h2>🏬 أماكن الفروع وأكواد QR</h2><p class="mute">الموظف المربوط بفرع بيسجل بس من الفرع بتاعه، واللي على "كل الفروع" يسجل من أي فرع. افتح الصفحة دي من موبايلك وإنت <b>جوه الفرع</b> ودوس "موقعي دلوقتي".</p>
- ${WH().map(w=>{const st=HRS.sites.find(x=>x.wh===w.id)||{};return `<div class="card" style="background:#f8fbfd"><div class="row" style="align-items:flex-start"><div style="flex:2;min-width:240px"><h2>${esc(w.name)}</h2>
+ ${WH().map(w=>{const st=HRS.sites.find(x=>x.wh===w.id)||{};return `<div class="card" style="background:var(--soft)"><div class="row" style="align-items:flex-start"><div style="flex:2;min-width:240px"><h2>${esc(w.name)}</h2>
   <div class="row"><div class="f"><label>Latitude</label><input id="hs_la_${w.id}" dir="ltr" value="${st.lat??''}"></div><div class="f"><label>Longitude</label><input id="hs_lo_${w.id}" dir="ltr" value="${st.lng??''}"></div></div>
   <div class="row"><button class="s sm" onclick="hrHere('${w.id}')">📍 موقعي دلوقتي</button><button class="sm" onclick="hrSaveSite('${w.id}')">💾 حفظ المكان</button>${st.lat?`<a class="btn s sm" style="padding:4px 9px;font-size:12px" target="_blank" rel="noopener" href="https://maps.google.com/?q=${st.lat},${st.lng}">🗺️ على الخريطة</a>`:''}</div></div>
   <div style="text-align:center;min-width:180px">${st.qr_token?qrImg(st.qr_token,4)+`<div class="row" style="justify-content:center;margin-top:6px"><button class="sm" onclick="hrPrintQR('${w.id}')">🖨️ طباعة</button><button class="s sm" onclick="hrNewQR('${w.id}')">🔄 كود جديد</button></div>`:`<button class="sm" onclick="hrSaveSite('${w.id}')">إنشاء كود QR</button>`}</div></div></div>`}).join('')}
@@ -1207,7 +1209,7 @@ let KIOSK={wh:'',log:[],busy:false};
 function beep(ok){try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=ok?880:220;o.connect(g);g.connect(a.destination);g.gain.value=.15;o.start();setTimeout(()=>{o.stop();a.close()},ok?150:400)}catch(e){}}
 function vKiosk(){if(!KIOSK.wh)KIOSK.wh=CUR.wh||'main';setTimeout(()=>{const e=$('#ks_in');e&&e.focus()},50);
  return `<h1>🪪 جهاز الحضور</h1><div class="card"><div class="row"><div class="f"><label>الفرع</label><select onchange="KIOSK.wh=this.value" ${CUR.wh?'disabled':''}>${whOpts(KIOSK.wh)}</select></div><div class="f" style="flex:3"><label>امسح باركود الموظف بالقارئ (أو اكتبه واضغط Enter)</label><input id="ks_in" class="scan" dir="ltr" autocomplete="off" placeholder="🔫 ..." onkeydown="if(event.key==='Enter'){kioskScan(this.value);this.value=''}" onblur="setTimeout(()=>{if(location.hash==='#kiosk'&&$('#modal').classList.contains('hidden')){const e=$('#ks_in');e&&e.focus()}},300)"></div><div class="f" style="flex:0"><button class="s" onclick="kioskCam()">📷 كاميرا</button></div></div>
- <div id="ks_res" style="min-height:120px;display:flex;align-items:center;justify-content:center;border-radius:12px;font-size:22px;background:#f4f6f9;margin-top:6px" class="mute">مستني الموظف يورّي الباركود…</div>
+ <div id="ks_res" style="min-height:120px;display:flex;align-items:center;justify-content:center;border-radius:12px;font-size:22px;background:var(--bg);margin-top:6px" class="mute">مستني الموظف يورّي الباركود…</div>
  <p class="mute" style="font-size:12px;margin-bottom:0">سيب الصفحة دي مفتوحة على كمبيوتر الكاشير أو تابلت في المحل. أول سكان = حضور، والتاني = انصراف. السيرفر بيرفض الباركود القديم أو المتصوّر.</p></div>
  <div class="card"><h2>تسجيلات الجهاز ده النهارده</h2><table><tr><th>الوقت</th><th>الموظف</th><th>العملية</th></tr>${KIOSK.log.map(l=>`<tr><td class="num">${tm(l.at)}</td><td class="b">${esc(l.name)}</td><td>${l.kind==='in'?'<span class="tag t-ok">حضور</span>':'<span class="tag t-info">انصراف</span>'}</td></tr>`).join('')||'<tr><td colspan="3" class="mute">لسه</td></tr>'}</table></div>`}
 async function kioskScan(code){code=String(code||'').trim();if(!code||KIOSK.busy)return;KIOSK.busy=true;const box=$('#ks_res');
@@ -1215,8 +1217,39 @@ async function kioskScan(code){code=String(code||'').trim();if(!code||KIOSK.busy
  if(error){beep(false);if(box){box.style.background='var(--badbg)';box.style.color='var(--bad)';box.innerHTML='❌ '+esc(error.message)}}
  else{beep(true);KIOSK.log.unshift(data);if(box){box.style.background='var(--okbg)';box.style.color='var(--ok)';box.innerHTML=`<div style="text-align:center"><div style="font-size:30px;font-weight:700">${data.kind==='in'?'✅ أهلاً':'👋 مع السلامة'} ${esc(data.name)}</div><div>${data.kind==='in'?'اتسجل حضور':'اتسجل انصراف'} الساعة ${tm(data.at)}</div></div>`}
   setTimeout(()=>{if(location.hash==='#kiosk')render()},2500)}
- setTimeout(()=>{const b=$('#ks_res');if(b&&!KIOSK.busy){b.style.background='#f4f6f9';b.style.color='';b.innerHTML='مستني الموظف يورّي الباركود…'}},5000)}
+ setTimeout(()=>{const b=$('#ks_res');if(b&&!KIOSK.busy){b.style.background='var(--bg)';b.style.color='';b.innerHTML='مستني الموظف يورّي الباركود…'}},5000)}
 async function kioskCam(){try{const t=await scanQR();await kioskScan(t)}catch(e){if(e.message!=='اتلغى')toast('❌ '+e.message)}}
+
+// ---------- الثيمات والألوان ----------
+const DARKV={bg:'#0f141b',card:'#18202a',ink:'#e6ebf1',mute:'#93a0b0',line:'#2a3441',field:'#121922',fline:'#2f3b4a',soft:'#141c25',th:'#1c2530',hover:'#1d2732',ok:'#4cc27f',okbg:'#15301f',warn:'#e0a23b',warnbg:'#33270f',warnink:'#f0c375',bad:'#ef6b5d',badbg:'#3a1a17',side:'#0a0f15'};
+const THEMES={
+ classic:{name:'الأزرق الكلاسيك',v:{}},
+ teal:{name:'الفيروزي',v:{pri:'#0e8a8a',pri2:'#e0f5f5',side:'#0b3c40',acc:'#6ee6e0',infoink:'#0a5555'}},
+ emerald:{name:'الأخضر الزمردي',v:{pri:'#0f7a5a',pri2:'#e3f4ee',side:'#0d3b2e',acc:'#5fe0b0',infoink:'#0a4d39'}},
+ royal:{name:'البنفسجي الملكي',v:{pri:'#5b3fa8',pri2:'#efeafa',side:'#2a1a52',acc:'#b9a3ff',infoink:'#3b2675'}},
+ rose:{name:'الوردي',v:{pri:'#b8336a',pri2:'#fbe8f0',side:'#4a1430',acc:'#ff9cc4',infoink:'#7d1f47'}},
+ sunset:{name:'البرتقالي',v:{pri:'#c25a12',pri2:'#fdeee2',side:'#4a2410',acc:'#ffb072',infoink:'#7a3a0c'}},
+ gold:{name:'الذهبي',v:{pri:'#9a7413',pri2:'#f8f0dc',side:'#3a2c08',acc:'#f2cd5c',infoink:'#5e470b'}},
+ graphite:{name:'الرمادي الفحمي',v:{pri:'#3d4757',pri2:'#eceef2',side:'#1f242c',acc:'#9fb1c9',infoink:'#2d3542'}},
+ dark:{name:'الليلي الداكن',dark:1,v:Object.assign({},DARKV,{pri:'#3fa9d6',pri2:'#173246',acc:'#5fd1f0',infoink:'#9fd7ef'})},
+ darkgreen:{name:'الليلي الأخضر',dark:1,v:Object.assign({},DARKV,{pri:'#35b583',pri2:'#143326',acc:'#5fe0b0',infoink:'#9fe6c9',side:'#08120e'})},
+ darkpurple:{name:'الليلي البنفسجي',dark:1,v:Object.assign({},DARKV,{pri:'#9b7cf0',pri2:'#251c40',acc:'#c4b1ff',infoink:'#cdbfff',side:'#0e0a1a'})}};
+const THEME_KEYS=[...new Set(Object.values(THEMES).flatMap(t=>Object.keys(t.v)))];
+function myTheme(){try{return localStorage.getItem('ds_theme')||''}catch(e){return ''}}
+function curTheme(){const m=myTheme();if(m&&THEMES[m])return m;const s=S.settings&&S.settings.main&&S.settings.main.theme;return THEMES[s]?s:'classic'}
+let THEME_ON='';
+function applyTheme(k){k=THEMES[k]?k:'classic';if(THEME_ON===k)return;THEME_ON=k;const t=THEMES[k],r=document.documentElement;THEME_KEYS.forEach(x=>r.style.removeProperty('--'+x));Object.entries(t.v).forEach(([a,b])=>r.style.setProperty('--'+a,b));
+ if(t.dark)r.dataset.dark='1';else delete r.dataset.dark;const m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',t.v.side||'#10324a')}
+function themeSwatch(k){const t=THEMES[k],v=Object.assign({bg:'#f4f6f9',card:'#fff',ink:'#1d2433',line:'#e3e7ee',pri:'#0f6e8c',pri2:'#e6f3f7',side:'#10324a',acc:'#5fd1f0'},t.v),on=curTheme()===k;
+ return `<button type="button" onclick="pickTheme('${k}')" style="display:block;padding:0;border:2px solid ${on?'var(--pri)':'var(--line)'};background:${v.bg};border-radius:12px;overflow:hidden;width:100%;cursor:pointer;color:${v.ink};text-align:right">
+ <div style="display:flex;height:70px"><div style="width:28%;background:${v.side};display:flex;flex-direction:column;gap:5px;padding:8px"><span style="height:5px;background:${v.acc};border-radius:3px;width:70%"></span><span style="height:5px;background:#ffffff44;border-radius:3px"></span><span style="height:5px;background:#ffffff44;border-radius:3px;width:80%"></span></div>
+ <div style="flex:1;padding:8px;display:flex;flex-direction:column;gap:6px"><div style="background:${v.card};border:1px solid ${v.line};border-radius:6px;height:22px"></div><div style="display:flex;gap:5px"><span style="background:${v.pri};border-radius:5px;height:14px;width:40px"></span><span style="background:${v.pri2};border-radius:5px;height:14px;width:30px"></span></div></div></div>
+ <div style="padding:6px 10px;font-size:13px;font-weight:600;background:${v.card};border-top:1px solid ${v.line}">${on?'✅ ':''}${t.name}${t.dark?' 🌙':''}</div></button>`}
+function themeDialog(){const own=CUR&&CUR.role==='owner',shop=(S.settings.main||{}).theme||'classic';openModal(`<h2>🎨 شكل البرنامج وألوانه</h2><p class="mute" style="margin-top:-6px">دوس على أي ثيم يتطبّق عليك فورًا (على الجهاز ده).${own?' وتقدر تخليه الثيم الأساسي لكل موظفين المحل.':''}</p>
+ <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${Object.keys(THEMES).map(themeSwatch).join('')}</div>
+ <div class="row" style="margin-top:14px">${own?`<button onclick="setShopTheme()">🏪 اجعل "${esc(THEMES[curTheme()].name)}" ثيم المحل لكل الموظفين</button>`:''}${myTheme()?`<button class="s" onclick="pickTheme('')">↩️ رجّع لثيم المحل (${esc(THEMES[shop]?THEMES[shop].name:'')})</button>`:''}<button class="s" onclick="closeModal()">تمام</button></div>`)}
+function pickTheme(k){try{if(k)localStorage.setItem('ds_theme',k);else localStorage.removeItem('ds_theme')}catch(e){}applyTheme(curTheme());themeDialog()}
+async function setShopTheme(){const k=curTheme();await put('settings',Object.assign(settings(),{theme:k}));try{localStorage.removeItem('ds_theme')}catch(e){}toast('✅ الثيم ده بقى ثيم المحل');themeDialog()}
 
 // ---------- الاشتراك والنسخ الاحتياطية ----------
 async function redeemCode(){const c=$('#rn_code').value.trim();if(!c)return toast('اكتب الكود');const {data,error}=await SB.rpc('ds_redeem_code',{p_code:c});if(error)return toast('❌ '+error.message);toast('✅ اتجدد الاشتراك لحد '+String(data).slice(0,10));await reloadShopInfo();render()}
@@ -1239,6 +1272,7 @@ function vSettings(){const s=settings();return `<h1>⚙️ الإعدادات</h
  ${SHOPINFO?`<div class="card" style="margin-top:16px"><h2>💳 الاشتراك</h2><table><tr><td class="mute">المحل</td><td class="b">${esc(SHOPNAME)}${SHOPINFO.handle?` <span class="tag t-info" dir="ltr">@${esc(SHOPINFO.handle)}</span>`:''}</td><td class="mute">النوع</td><td>${SHOPINFO.plan==='paid'?'مدفوع':'تجريبي'}</td><td class="mute">ساري لحد</td><td class="b ${expired()?'bad':''}">${esc(SHOPINFO.expires_at.slice(0,10))} ${expired()?'(منتهي)':'(فاضل '+daysLeft()+' يوم)'}</td></tr></table>
  ${CUR&&CUR.role==='owner'?`<div class="row" style="margin-top:10px"><div class="f"><label>كود تجديد من إدارة المنصة</label><input id="rn_code" dir="ltr" placeholder="DS-XXXX-XXXX"></div><div class="f" style="flex:0"><button onclick="redeemCode()">🔄 تجديد</button></div></div>`:''}</div>
  <div class="card"><h2>🛟 النسخ الاحتياطية</h2><p class="mute">السيرفر بياخد نسخة كاملة من بيانات المحل لوحده كل يوم الساعة 3 الفجر، وبيحتفظ بآخر 14 نسخة. تقدر كمان تاخد نسخة دلوقتي، أو تنزّلها على جهازك، أو ترجّع المحل لأي نسخة.</p><div class="row"><button class="s" onclick="backupNow()">📸 نسخة دلوقتي</button></div><div id="bk_list" style="margin-top:10px"><span class="mute">⏳ ...</span></div></div>`:''}
+ <div class="card" style="margin-top:16px"><h2>🎨 شكل البرنامج</h2><p class="mute">الثيم الحالي: <b>${esc(THEMES[curTheme()].name)}</b> — اختار من ${Object.keys(THEMES).length} ثيم (فاتح وداكن)، ليك إنت بس أو لكل موظفين المحل.</p><button onclick="themeDialog()">🎨 اختار الألوان</button></div>
  <div class="card" style="margin-top:16px"><h2>👤 المستخدمين والصلاحيات</h2><p class="mute">اعمل حساب لكل موظف بدوره وفرعه ورقم سري، وتابع كل اللي بيعمله في سجل النشاط.</p><a class="btn" href="#users">إدارة المستخدمين</a> <a class="btn s" href="#audit">📜 سجل النشاط</a></div>
  <div class="card" style="margin-top:16px"><h2>نسخة احتياطية</h2><p class="mute">${mode==='cloud'?'البيانات محفوظة على السحابة تلقائيًا. خد نسخة احتياطية كل فترة للاطمئنان.':'⚠️ البيانات محفوظة على الجهاز ده بس — خد نسخة احتياطية باستمرار.'}</p>
  <div class="row"><button class="s" onclick="exportData()">⬇️ تصدير نسخة (JSON)</button><label class="btn s" style="margin:0">⬆️ استرجاع نسخة<input type="file" accept=".json" style="display:none" onchange="importData(this.files[0])"></label></div></div>`}
