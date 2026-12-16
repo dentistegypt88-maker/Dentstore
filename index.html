@@ -173,7 +173,7 @@ function scheduleRender(){if(rq)return;rq=true;requestAnimationFrame(()=>{rq=fal
  if(hasUsers()&&!CUR&&!$('#lg_p')){render();return}
  const page=(location.hash.slice(1)||'dash').split('/')[0];
  const a=document.activeElement;
- if(!$('#modal').classList.contains('hidden')||['pos','stockin','purchase','stores','settings'].includes(page)||(a&&$('#view').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))){pendingRender=true;updateLists();return}
+ if(!$('#modal').classList.contains('hidden')||['pos','stockin','purchase','stores','settings','kiosk'].includes(page)||(a&&$('#view').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))){pendingRender=true;updateLists();return}
  render()})}
 
 // ================== حسابات ==================
@@ -259,7 +259,7 @@ function whOpts(v){return WH().map(w=>`<option value="${w.id}" ${w.id===v?'selec
 function methodOpts(v){return METHODS.map(m=>`<option ${m===v?'selected':''}>${m}</option>`).join('')}
 
 // ================== الواجهة ==================
-const NAV=[['dash','🏠','الرئيسية'],['pos','🧾','فاتورة بيع'],['quotes','📝','عروض الأسعار'],['purchase','📥','فاتورة شراء'],['products','📦','الأصناف'],['stores','🏬','المخازن والفروع'],['service','🔧','الضمان والصيانة'],['customers','👥','العملاء'],['suppliers','🏭','الموردين'],['invoices','📄','فواتير البيع'],['cash','💰','الخزنة والمصروفات'],['cheques','🏦','الشيكات'],['reports','📊','التقارير'],['hr','🕘','الحضور والطلبات'],['hrreport','📋','تقرير HR'],['users','👤','الموظفين والصلاحيات'],['audit','📜','سجل النشاط'],['settings','⚙️','الإعدادات']];
+const NAV=[['dash','🏠','الرئيسية'],['pos','🧾','فاتورة بيع'],['quotes','📝','عروض الأسعار'],['purchase','📥','فاتورة شراء'],['products','📦','الأصناف'],['stores','🏬','المخازن والفروع'],['service','🔧','الضمان والصيانة'],['customers','👥','العملاء'],['suppliers','🏭','الموردين'],['invoices','📄','فواتير البيع'],['cash','💰','الخزنة والمصروفات'],['cheques','🏦','الشيكات'],['reports','📊','التقارير'],['hr','🕘','الحضور والطلبات'],['kiosk','🪪','جهاز الحضور'],['hrreport','📋','تقرير HR'],['users','👤','الموظفين والصلاحيات'],['audit','📜','سجل النشاط'],['settings','⚙️','الإعدادات']];
 function render(){pendingRender=false;_alc={};
  const [page,arg]=(location.hash.slice(1)||'dash').split('/');
  if(hasUsers()&&!CUR){try{const id=sessionStorage.getItem('ds_user');if(S.users[id]&&S.users[id].active!==false)CUR=S.users[id]}catch(e){}}
@@ -269,11 +269,12 @@ function render(){pendingRender=false;_alc={};
  if(hasUsers()&&!CUR){$('#nav').innerHTML='';$('#banner').innerHTML='';$('#view').innerHTML=vLogin();setTimeout(()=>{const e=$('#lg_p');e&&e.focus()},50);return}
  const act=page==='product'?'products':page==='customer'?'customers':page==='supplier'?'suppliers':page==='promos'?'products':page==='stockin'?'purchase':page;
  $('#nav').innerHTML=NAV.filter(n=>canPage(n[0])).map(n=>n[0]==='hrreport'&&HR.pending?[n[0],n[1],n[2]+' 🔴'+HR.pending]:n).map(([k,i,t])=>`<a href="#${k}" class="${act===k?'on':''}"><span>${i}</span>${t}</a>`).join('');
- const V={clock:vClock,hr:vHr,hrreport:vHrReport,service:vService,users:vUsers,audit:vAudit,quotes:vQuotes,cheques:vCheques,promos:vPromos,cash:vCash,dash:vDash,pos:vPOS,stockin:vPurchase,purchase:vPurchase,stores:vStores,suppliers:vSuppliers,supplier:vSupplier,products:vProducts,product:vProduct,customers:vCustomers,customer:vCustomer,invoices:vInvoices,reports:vReports,settings:vSettings}[page]||vDash;
+ const V={kiosk:vKiosk,clock:vClock,hr:vHr,hrreport:vHrReport,service:vService,users:vUsers,audit:vAudit,quotes:vQuotes,cheques:vCheques,promos:vPromos,cash:vCash,dash:vDash,pos:vPOS,stockin:vPurchase,purchase:vPurchase,stores:vStores,suppliers:vSuppliers,supplier:vSupplier,products:vProducts,product:vProduct,customers:vCustomers,customer:vCustomer,invoices:vInvoices,reports:vReports,settings:vSettings}[page]||vDash;
  $('#banner').innerHTML=bannerHTML();$('#view').innerHTML=canPage(page)?V(arg?decodeURIComponent(arg):''):'<div class="card"><h2>🚫 مش مسموح لك تفتح الصفحة دي</h2><a href="#dash">رجوع للرئيسية</a></div>';updateLists();drawBarcodes($('#view'));
  const f=$('#view [autofocus]');f&&f.focus();
  if(page==='pos')recalc();
  if($('#bk_list'))loadBackups();
+ if($('#badge'))badgeShow();
 }
 window.addEventListener('hashchange',render);
 function updateLists(){$('#plist').innerHTML=Object.values(S.products).map(p=>`<option value="${esc(p.code+' — '+p.name)}">`).join('')}
@@ -959,7 +960,7 @@ const ROLE_CAN={owner:{cost:1,cancel:1,users:1,settings:1},manager:{cost:1,cance
 let CUR=null;
 const hasUsers=()=>!!SB;
 function can(k){return !!(CUR&&ROLE_CAN[CUR.role]&&ROLE_CAN[CUR.role][k])}
-function canPage(pg){if(!CUR)return false;const a=ROLE_PAGES[CUR.role];if(pg==='hr'||pg==='clock')return true;if(pg==='users'||pg==='audit'||pg==='settings'||pg==='hrreport')return can('settings');return a==='*'||a.includes(pg)}
+function canPage(pg){if(!CUR)return false;const a=ROLE_PAGES[CUR.role];if(pg==='hr'||pg==='clock')return true;if(pg==='kiosk')return CUR.role==='owner'||CUR.role==='manager';if(pg==='users'||pg==='audit'||pg==='settings'||pg==='hrreport')return can('settings');return a==='*'||a.includes(pg)}
 const PW_SFX='#DS';
 // موظف: ahmed@osstore — مالك: إيميله العادي
 function parseLogin(v){v=String(v||'').trim().toLowerCase().replace(/\s+/g,'');const m=v.match(/^([a-z0-9]+)@([a-z0-9]+)$/);return m?{email:`${m[2]}--${m[1]}@${STAFF_DOMAIN}`,staff:true}:{email:v,staff:false}}
@@ -1080,9 +1081,9 @@ function vHr(){if(!HR.cfg)hrCfg().then(()=>render());if(HR.loaded!==HR.month){hr
  return `<h1>🕘 الحضور والانصراف والطلبات</h1>
  <div class="card" style="text-align:center"><div class="mute">النهارده ${DAYN[new Date(td+'T12:00:00').getDay()]} ${td}</div>
  <div style="font-size:18px;margin:10px 0">حضور: <b>${tm(t&&t.check_in)}</b> &nbsp;·&nbsp; انصراف: <b>${tm(t&&t.check_out)}</b></div>
- <div class="row" style="justify-content:center">${!t||!t.check_in?'<button style="font-size:18px;padding:12px 30px" onclick="hrClock(\'in\')">✅ تسجيل حضور</button>':!t.check_out?'<button style="font-size:18px;padding:12px 30px" onclick="hrClock(\'out\')">🏁 تسجيل انصراف</button>':'<span class="tag t-ok" style="font-size:14px">يومك اتسجل كامل ✅</span>'}</div>
- ${HR.qrToken?'<div class="alert a-info">🔳 الكود اتقرا ✅ — دوس تسجيل</div>':''}<p class="mute" style="font-size:12px">الوقت بيتسجل من السيرفر نفسه، مش من ساعة الجهاز.${HR.cfg&&HR.cfg.methods&&HR.cfg.methods.length?' — مطلوب: '+HR.cfg.methods.map(m=>m==='gps'?'📍 تكون جوه المحل':'🔳 تمسح كود QR').join(HR.cfg.mode==='any'?' أو ':' + '):''}</p></div>
- <div class="grid g2"><div class="card"><h2>➕ طلب جديد</h2><div class="row"><div class="f"><label>نوع الطلب</label><select id="rq_k" onchange="hrReqForm()"><option value="leave">أجازة</option><option value="permission">إذن (تأخير / خروج بدري)</option><option value="mission">مأمورية</option></select></div><div class="f" id="rq_lt"><label>نوع الأجازة</label><select id="rq_t">${Object.entries(LEAVET).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div></div>
+ <div class="row" style="justify-content:center">${badgeOnly()?'<div class="alert a-info" style="margin:0">🪪 التسجيل من <b>جهاز الحضور</b> في المحل — افتح الباركود اللي تحت وورّيه للجهاز</div>':!t||!t.check_in?'<button style="font-size:18px;padding:12px 30px" onclick="hrClock(\'in\')">✅ تسجيل حضور</button>':!t.check_out?'<button style="font-size:18px;padding:12px 30px" onclick="hrClock(\'out\')">🏁 تسجيل انصراف</button>':'<span class="tag t-ok" style="font-size:14px">يومك اتسجل كامل ✅</span>'}</div>
+ ${HR.qrToken?'<div class="alert a-info">🔳 الكود اتقرا ✅ — دوس تسجيل</div>':''}<p class="mute" style="font-size:12px">الوقت بيتسجل من السيرفر نفسه، مش من ساعة الجهاز.${HR.cfg&&HR.cfg.methods&&HR.cfg.methods.length?' — مطلوب: '+HR.cfg.methods.map(m=>m==='gps'?'📍 تكون جوه المحل':m==='qr'?'🔳 تمسح كود QR':'🪪 جهاز الحضور').join(HR.cfg.mode==='any'?' أو ':' + '):''}</p></div>
+ ${badgeCard()}<div class="grid g2"><div class="card"><h2>➕ طلب جديد</h2><div class="row"><div class="f"><label>نوع الطلب</label><select id="rq_k" onchange="hrReqForm()"><option value="leave">أجازة</option><option value="permission">إذن (تأخير / خروج بدري)</option><option value="mission">مأمورية</option></select></div><div class="f" id="rq_lt"><label>نوع الأجازة</label><select id="rq_t">${Object.entries(LEAVET).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div></div>
  <div class="row"><div class="f"><label id="rq_fl">من يوم</label><input id="rq_f" type="date" value="${td}"></div><div class="f" id="rq_tob"><label>لحد يوم</label><input id="rq_to" type="date" value="${td}"></div></div>
  <div class="row" id="rq_times" style="display:none"><div class="f"><label>من الساعة</label><input id="rq_tf" type="time"></div><div class="f"><label>لحد الساعة</label><input id="rq_tt" type="time"></div></div>
  <div class="f"><label>السبب / التفاصيل *</label><input id="rq_r" placeholder="مثلاً: مشوار للبنك لتحصيل شيك"></div><button onclick="hrSubmitReq()">📨 إرسال للمالك</button></div>
@@ -1149,7 +1150,7 @@ function getPos(){return new Promise((res,rej)=>{if(!navigator.geolocation)retur
 let SCAN=null;
 function scanQR(){return new Promise(async(res,rej)=>{openModal(`<h2>📷 امسح كود QR اللي في المحل</h2><video id="qv" playsinline style="width:100%;border-radius:10px;background:#000"></video><canvas id="qc" style="display:none"></canvas><p class="mute" style="font-size:12px">قرّب الموبايل من الكود لحد ما يتقري لوحده. ولو موبايلك فتح الكاميرا بتاعته، امسح الكود من كاميرا الموبايل العادية هيفتح البرنامج على طول.</p><button class="s" onclick="stopScan();closeModal();SCAN&&SCAN.rej(new Error('اتلغى'))">إلغاء</button>`);
  SCAN={res,rej};try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});SCAN.st=st;const v=$('#qv');v.srcObject=st;await v.play();
-  const det='BarcodeDetector' in window?new BarcodeDetector({formats:['qr_code']}):null;if(!det)await loadScript(JSQR_LIB,'jsQR');const c=$('#qc'),x=c.getContext('2d',{willReadFrequently:true});
+  const det='BarcodeDetector' in window?new BarcodeDetector({formats:['qr_code','code_128']}):null;if(!det)await loadScript(JSQR_LIB,'jsQR');const c=$('#qc'),x=c.getContext('2d',{willReadFrequently:true});
   const tick=async()=>{if(!SCAN||!SCAN.st)return;try{let txt=null;if(det){const r=await det.detect(v);if(r[0])txt=r[0].rawValue}else if(v.videoWidth){c.width=v.videoWidth;c.height=v.videoHeight;x.drawImage(v,0,0);const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);if(r)txt=r.data}
    if(txt){const t=tokFrom(txt);stopScan();closeModal();res(t);return}}catch(e){}requestAnimationFrame(tick)};tick()}catch(e){stopScan();closeModal();rej(new Error('مش قادر أفتح الكاميرا — اسمح للمتصفح يستخدمها، أو امسح الكود من كاميرا الموبايل'))}})}
 function stopScan(){if(SCAN&&SCAN.st){SCAN.st.getTracks().forEach(t=>t.stop());SCAN.st=null}}
@@ -1159,7 +1160,7 @@ async function hrClock(k){try{const c=await hrCfg(),M=c.methods||[];let pos=null
   const {data,error}=await SB.rpc('hr_clock',{p_kind:k,p_note:null,p_lat:pos?pos.latitude:null,p_lng:pos?pos.longitude:null,p_acc:pos?pos.accuracy:null,p_qr:tok});
   if(error)throw new Error(error.message);HR.qrToken=null;toast((k==='in'?'✅ اتسجل حضورك ':'🏁 اتسجل انصرافك ')+tm(data));HR.loaded='';render()}catch(e){toast('❌ '+(e.message||e))}}
 function vClock(tok){HR.qrToken=tokFrom(tok);setTimeout(()=>{location.hash='hr'},0);return '<div class="card">✅ اتقرا الكود…</div>'}
-function methodTxt(i){if(!i)return '';const p=[];if(i.qr)p.push(i.qr.ok?'🔳 QR':'🔳 QR ✗');if(i.gps)p.push(`📍 ${i.gps.dist!=null?i.gps.dist+'م':'?'}${i.gps.ok?'':' ✗'}`);if(!p.length&&i.via==='button')p.push('📱 زرار');return p.join(' ')}
+function methodTxt(i){if(!i)return '';const p=[];if(i.qr)p.push(i.qr.ok?'🔳 QR':'🔳 QR ✗');if(i.gps)p.push(`📍 ${i.gps.dist!=null?i.gps.dist+'م':'?'}${i.gps.ok?'':' ✗'}`);if(i.via==='badge')p.push('🪪 جهاز الحضور'+(i.kiosk?' ('+i.kiosk+')':''));if(!p.length&&i.via==='button')p.push('📱 زرار');return p.join(' ')}
 // إعدادات المالك
 let HRS=null;
 async function hrSitesLoad(){const [c,s]=await Promise.all([SB.from('hr_config').select('*').eq('shop_id',SHOP).maybeSingle(),SB.from('hr_sites').select('*').eq('shop_id',SHOP)]);HRS={cfg:c.data||{methods:[],mode:'all',radius_m:100},sites:s.data||[]};try{await loadScript(QR_LIB,'qrcode')}catch(e){}render()}
@@ -1168,15 +1169,16 @@ function hrTabSite(){if(!HRS){hrSitesLoad();return '<div class="card">⏳ …</d
  return `<div class="card"><h2>📍 الموظف يسجل حضوره إزاي؟</h2>
  <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-bottom:6px"><input type="checkbox" id="hm_gps" style="width:auto" ${M.includes('gps')?'checked':''}> 📍 <b>اللوكيشن</b> — لازم يكون جوه المحل (GPS الموبايل)</label>
  <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-bottom:6px"><input type="checkbox" id="hm_qr" style="width:auto" ${M.includes('qr')?'checked':''}> 🔳 <b>كود QR</b> — يمسح الكود المتعلق في المحل</label>
+ <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-bottom:6px"><input type="checkbox" id="hm_badge" style="width:auto" ${M.includes('badge')?'checked':''}> 🪪 <b>باركود الموظف + جهاز الحضور</b> — الموظف يورّي باركود بيتغير كل دقيقة لجهاز في المحل (صفحة "🪪 جهاز الحضور")</label>
  <p class="mute" style="font-size:12px;margin:4px 0 10px">لو مش مختار ولا واحدة، الموظف بيسجل بالزرار من موبايله بس. وفي كل الحالات الساعة بتتسجل من السيرفر مش من الموبايل.</p>
- <div class="row"><div class="f"><label>لو اخترت الاتنين</label><select id="hm_mode"><option value="all" ${c.mode==='all'?'selected':''}>لازم الاتنين مع بعض (أأمن)</option><option value="any" ${c.mode==='any'?'selected':''}>يكفي واحدة منهم</option></select></div><div class="f"><label>المسافة المسموحة من المحل (متر)</label><input id="hm_r" type="number" value="${c.radius_m||100}"></div><div class="f" style="flex:0"><button onclick="hrSaveCfg()">💾 حفظ</button></div></div></div>
+ <div class="row"><div class="f"><label>لو اخترت أكتر من طريقة</label><select id="hm_mode"><option value="all" ${c.mode==='all'?'selected':''}>لازم كلهم مع بعض (أأمن)</option><option value="any" ${c.mode==='any'?'selected':''}>يكفي واحدة منهم</option></select></div><div class="f"><label>المسافة المسموحة من المحل (متر)</label><input id="hm_r" type="number" value="${c.radius_m||100}"></div><div class="f" style="flex:0"><button onclick="hrSaveCfg()">💾 حفظ</button></div></div></div>
  <div class="card"><h2>🏬 أماكن الفروع وأكواد QR</h2><p class="mute">الموظف المربوط بفرع بيسجل بس من الفرع بتاعه، واللي على "كل الفروع" يسجل من أي فرع. افتح الصفحة دي من موبايلك وإنت <b>جوه الفرع</b> ودوس "موقعي دلوقتي".</p>
  ${WH().map(w=>{const st=HRS.sites.find(x=>x.wh===w.id)||{};return `<div class="card" style="background:#f8fbfd"><div class="row" style="align-items:flex-start"><div style="flex:2;min-width:240px"><h2>${esc(w.name)}</h2>
   <div class="row"><div class="f"><label>Latitude</label><input id="hs_la_${w.id}" dir="ltr" value="${st.lat??''}"></div><div class="f"><label>Longitude</label><input id="hs_lo_${w.id}" dir="ltr" value="${st.lng??''}"></div></div>
   <div class="row"><button class="s sm" onclick="hrHere('${w.id}')">📍 موقعي دلوقتي</button><button class="sm" onclick="hrSaveSite('${w.id}')">💾 حفظ المكان</button>${st.lat?`<a class="btn s sm" style="padding:4px 9px;font-size:12px" target="_blank" rel="noopener" href="https://maps.google.com/?q=${st.lat},${st.lng}">🗺️ على الخريطة</a>`:''}</div></div>
   <div style="text-align:center;min-width:180px">${st.qr_token?qrImg(st.qr_token,4)+`<div class="row" style="justify-content:center;margin-top:6px"><button class="sm" onclick="hrPrintQR('${w.id}')">🖨️ طباعة</button><button class="s sm" onclick="hrNewQR('${w.id}')">🔄 كود جديد</button></div>`:`<button class="sm" onclick="hrSaveSite('${w.id}')">إنشاء كود QR</button>`}</div></div></div>`}).join('')}
  <p class="mute" style="font-size:12px">"🔄 كود جديد" بيلغي الكود القديم فورًا — استخدمه لو حد صوّر الكود أو كل فترة للأمان، واطبع الجديد.</p></div>`}
-async function hrSaveCfg(){const m=[];if($('#hm_gps').checked)m.push('gps');if($('#hm_qr').checked)m.push('qr');const r=Math.min(2000,Math.max(20,+$('#hm_r').value||100));
+async function hrSaveCfg(){const m=[];if($('#hm_gps').checked)m.push('gps');if($('#hm_qr').checked)m.push('qr');if($('#hm_badge').checked)m.push('badge');const r=Math.min(2000,Math.max(20,+$('#hm_r').value||100));
  const {error}=await SB.from('hr_config').upsert({shop_id:SHOP,methods:m,mode:$('#hm_mode').value,radius_m:r});if(error)return toast('❌ '+error.message);
  await SB.from('audit_log').insert({shop_id:SHOP,user_id:CUR.id,user_name:CUR.name,action:'تغيير طريقة تسجيل الحضور',summary:{details:(m.join('+')||'زرار فقط')+' · '+r+' متر'}});
  if(m.includes('gps')&&!HRS.sites.some(s=>s.lat))toast('⚠️ متنساش تحدد مكان الفرع تحت');else toast('✅ اتحفظ');HRS=null;HR.cfg=null;render()}
@@ -1186,6 +1188,35 @@ async function hrSaveSite(wh){const la=$('#hs_la_'+wh).value.trim(),lo=$('#hs_lo
 async function hrNewQR(wh){if(!(await ask('الكود القديم هيبطل يشتغل فورًا، ولازم تطبع الجديد وتعلقه. تكمل؟','كود جديد')))return;const tok=crypto.randomUUID().replace(/-/g,'');const {error}=await SB.from('hr_sites').update({qr_token:tok}).eq('shop_id',SHOP).eq('wh',wh);if(error)return toast('❌ '+error.message);
  await SB.from('audit_log').insert({shop_id:SHOP,user_id:CUR.id,user_name:CUR.name,action:'تغيير كود QR للحضور',summary:{details:whName(wh)}});toast('✅ اتعمل كود جديد — اطبعه');HRS=null;render()}
 function hrPrintQR(wh){const st=HRS.sites.find(x=>x.wh===wh);printHTML(`<div style="text-align:center;font-family:Tahoma;direction:rtl;padding-top:20mm"><div style="font-size:28px;font-weight:700">${esc(settings().shopName)}</div><div style="font-size:20px;margin:6px 0 16px">${esc(whName(wh))}</div>${qrImg(st.qr_token,10)}<div style="font-size:24px;font-weight:700;margin-top:16px">📷 امسح الكود عشان تسجل حضور / انصراف</div><div style="font-size:14px;margin-top:8px">افتح كاميرا الموبايل أو زرار التسجيل في برنامج DentStore</div></div>`,'QR-حضور-'+whName(wh))}
+
+// ---------- باركود الموظف (بيتغير كل 60 ثانية) + جهاز الحضور ----------
+let BADGE={code:'',until:0,timer:null,tick:null};
+const badgeOnly=()=>{const c=HR.cfg||{};const m=c.methods||[];return m.includes('badge')&&(c.mode==='all'||m.filter(x=>x!=='badge').length===0)};
+function qrRaw(text,cell){if(!window.qrcode)return '';const q=qrcode(0,'M');q.addData(text);q.make();return q.createImgTag(cell||5,6)}
+async function badgeRefresh(){if(!$('#badge'))return;const {data,error}=await SB.rpc('hr_badge_code');if(error){$('#badge').innerHTML='<div class="alert a-bad">'+esc(error.message)+'</div>';return}
+ BADGE.code=data.code;BADGE.until=Date.now()+data.expires_in*1000;drawBadge();clearTimeout(BADGE.timer);BADGE.timer=setTimeout(badgeRefresh,data.expires_in*1000+400)}
+function drawBadge(){document.querySelectorAll('.badgebox').forEach(e=>{e.innerHTML=`<svg class="bdg_bc"></svg><div>${qrRaw(BADGE.code,e.dataset.big?8:5)}</div><div class="mute num" style="font-size:12px" dir="ltr">${esc(BADGE.code)}</div>`;try{JsBarcode(e.querySelector('.bdg_bc'),BADGE.code,{format:'CODE128',height:e.dataset.big?110:70,displayValue:false,margin:8})}catch(x){}});
+ clearInterval(BADGE.tick);BADGE.tick=setInterval(()=>{const s=Math.max(0,Math.ceil((BADGE.until-Date.now())/1000));document.querySelectorAll('.bdg_cd').forEach(e=>{e.textContent=`بيتغير بعد ${s} ثانية`});const b=document.querySelectorAll('.bdg_bar');b.forEach(e=>e.style.width=(s/60*100)+'%');if(!document.querySelector('.badgebox'))clearInterval(BADGE.tick)},500)}
+async function badgeShow(){try{await loadScript(QR_LIB,'qrcode')}catch(e){}if(BADGE.code&&Date.now()<BADGE.until-1500)drawBadge();else badgeRefresh()}
+function badgeCard(){return `<div class="card" style="text-align:center"><h2>🪪 باركود الحضور</h2><p class="mute" style="font-size:12px;margin-top:-6px">ورّي الشاشة دي لجهاز الحضور في المحل. الباركود بيتغير لوحده كل دقيقة، فالصورة أو السكرين شوت مش بتشتغل.</p>
+ <div class="badgebox" id="badge" style="background:#fff;padding:8px;border-radius:10px">⏳</div><div style="height:6px;background:#eee;border-radius:4px;overflow:hidden;margin:8px 0"><div class="bdg_bar" style="height:100%;background:var(--pri);width:100%;transition:width .5s linear"></div></div><div class="bdg_cd mute" style="font-size:12px"></div>
+ <button class="s" style="margin-top:8px" onclick="badgeFull()">⛶ ملء الشاشة</button></div>`}
+function badgeFull(){openModal(`<div style="text-align:center"><h2>${esc(CUR.name)}</h2><div class="badgebox" data-big="1" style="background:#fff;padding:10px"></div><div style="height:8px;background:#eee;border-radius:4px;overflow:hidden;margin:10px 0"><div class="bdg_bar" style="height:100%;background:var(--pri);width:100%"></div></div><div class="bdg_cd mute"></div><button class="s" style="margin-top:10px" onclick="closeModal()">إغلاق</button></div>`);drawBadge()}
+// جهاز الحضور
+let KIOSK={wh:'',log:[],busy:false};
+function beep(ok){try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=ok?880:220;o.connect(g);g.connect(a.destination);g.gain.value=.15;o.start();setTimeout(()=>{o.stop();a.close()},ok?150:400)}catch(e){}}
+function vKiosk(){if(!KIOSK.wh)KIOSK.wh=CUR.wh||'main';setTimeout(()=>{const e=$('#ks_in');e&&e.focus()},50);
+ return `<h1>🪪 جهاز الحضور</h1><div class="card"><div class="row"><div class="f"><label>الفرع</label><select onchange="KIOSK.wh=this.value" ${CUR.wh?'disabled':''}>${whOpts(KIOSK.wh)}</select></div><div class="f" style="flex:3"><label>امسح باركود الموظف بالقارئ (أو اكتبه واضغط Enter)</label><input id="ks_in" class="scan" dir="ltr" autocomplete="off" placeholder="🔫 ..." onkeydown="if(event.key==='Enter'){kioskScan(this.value);this.value=''}" onblur="setTimeout(()=>{if(location.hash==='#kiosk'&&$('#modal').classList.contains('hidden')){const e=$('#ks_in');e&&e.focus()}},300)"></div><div class="f" style="flex:0"><button class="s" onclick="kioskCam()">📷 كاميرا</button></div></div>
+ <div id="ks_res" style="min-height:120px;display:flex;align-items:center;justify-content:center;border-radius:12px;font-size:22px;background:#f4f6f9;margin-top:6px" class="mute">مستني الموظف يورّي الباركود…</div>
+ <p class="mute" style="font-size:12px;margin-bottom:0">سيب الصفحة دي مفتوحة على كمبيوتر الكاشير أو تابلت في المحل. أول سكان = حضور، والتاني = انصراف. السيرفر بيرفض الباركود القديم أو المتصوّر.</p></div>
+ <div class="card"><h2>تسجيلات الجهاز ده النهارده</h2><table><tr><th>الوقت</th><th>الموظف</th><th>العملية</th></tr>${KIOSK.log.map(l=>`<tr><td class="num">${tm(l.at)}</td><td class="b">${esc(l.name)}</td><td>${l.kind==='in'?'<span class="tag t-ok">حضور</span>':'<span class="tag t-info">انصراف</span>'}</td></tr>`).join('')||'<tr><td colspan="3" class="mute">لسه</td></tr>'}</table></div>`}
+async function kioskScan(code){code=String(code||'').trim();if(!code||KIOSK.busy)return;KIOSK.busy=true;const box=$('#ks_res');
+ const {data,error}=await SB.rpc('hr_kiosk_scan',{p_code:code,p_wh:KIOSK.wh});KIOSK.busy=false;
+ if(error){beep(false);if(box){box.style.background='var(--badbg)';box.style.color='var(--bad)';box.innerHTML='❌ '+esc(error.message)}}
+ else{beep(true);KIOSK.log.unshift(data);if(box){box.style.background='var(--okbg)';box.style.color='var(--ok)';box.innerHTML=`<div style="text-align:center"><div style="font-size:30px;font-weight:700">${data.kind==='in'?'✅ أهلاً':'👋 مع السلامة'} ${esc(data.name)}</div><div>${data.kind==='in'?'اتسجل حضور':'اتسجل انصراف'} الساعة ${tm(data.at)}</div></div>`}
+  setTimeout(()=>{if(location.hash==='#kiosk')render()},2500)}
+ setTimeout(()=>{const b=$('#ks_res');if(b&&!KIOSK.busy){b.style.background='#f4f6f9';b.style.color='';b.innerHTML='مستني الموظف يورّي الباركود…'}},5000)}
+async function kioskCam(){try{const t=await scanQR();await kioskScan(t)}catch(e){if(e.message!=='اتلغى')toast('❌ '+e.message)}}
 
 // ---------- الاشتراك والنسخ الاحتياطية ----------
 async function redeemCode(){const c=$('#rn_code').value.trim();if(!c)return toast('اكتب الكود');const {data,error}=await SB.rpc('ds_redeem_code',{p_code:c});if(error)return toast('❌ '+error.message);toast('✅ اتجدد الاشتراك لحد '+String(data).slice(0,10));await reloadShopInfo();render()}
