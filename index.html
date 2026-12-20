@@ -225,7 +225,7 @@ function calcPrice(cost,m){const v=(+cost||0)*(1+(+m||0)/100);return settings().
 const avgCost=p=>{const q=stockOf(p);return q>0?n2((p.batches||[]).reduce((a,b)=>a+b.qty*b.cost,0)/q):+p.cost||0};
 function costHistory(pid){const ins=Object.values(S.movements).filter(m=>m.type==='in'&&m.productId===pid).sort((a,b)=>(a.date+String(a.createdAt)).localeCompare(b.date+String(b.createdAt)));let prev=null;
  return ins.map(m=>{const r={m,prev,diff:prev==null?0:n2(m.cost-prev),pct:prev?n2((m.cost-prev)/prev*100):0};prev=m.cost;return r})}
-function allCostChanges(f,t){const r=[];Object.keys(S.products).forEach(pid=>costHistory(pid).forEach(h=>{if(h.prev!=null&&Math.abs(h.diff)>0.009&&inRange(h.m.date,f,t))r.push(Object.assign({p:S.products[pid]},h))}));return r.sort((a,b)=>b.m.date.localeCompare(a.m.date))}
+function allCostChanges(f,t){const r=[];prodList().map(p=>p.id).forEach(pid=>costHistory(pid).forEach(h=>{if(h.prev!=null&&Math.abs(h.diff)>0.009&&inRange(h.m.date,f,t))r.push(Object.assign({p:S.products[pid]},h))}));return r.sort((a,b)=>b.m.date.localeCompare(a.m.date))}
 function costMsg(old,nw){if(!old||!nw||Math.abs(nw-old)<0.01)return '';const d=n2(nw-old),pc=n2(d/old*100);return d>0?`<div class="alert a-bad">⬆️ سعر الشراء <b>زاد</b> من ${money(old)} إلى ${money(nw)} (+${money(d)} = ${pc}%)</div>`:`<div class="alert a-info">⬇️ سعر الشراء <b>قلّ</b> من ${money(old)} إلى ${money(nw)} (${money(d)} = ${pc}%)</div>`}
 async function addBatch(p,{qty,cost,expiry,batchNo,supplier,date,reprice,wh,purchaseId}){const prev=+p.cost||0;const b={id:uid(),batchNo,qty,expiry,cost,date,supplier,wh:wh||'main'};p.batches=[...(p.batches||[]),b];p.cost=cost;
  if(reprice)Object.keys(TIERS).forEach(t=>p.prices[t]=calcPrice(cost,p.margins[t]));
@@ -233,9 +233,9 @@ async function addBatch(p,{qty,cost,expiry,batchNo,supplier,date,reprice,wh,purc
 function nearestExpiry(p){const e=(p.batches||[]).filter(b=>b.qty>0&&b.expiry).map(b=>b.expiry).sort();return e[0]||''}
 function expTag(d){if(!d)return '<span class="mute">—</span>';const n=daysTo(d);if(n<0)return `<span class="tag t-bad">منتهي ${esc(d)}</span>`;if(n<=settings().expiryDays)return `<span class="tag t-warn">${esc(d)} (${n} يوم)</span>`;return `<span class="tag t-ok">${esc(d)}</span>`}
 function ean13(b){let s=0;for(let i=0;i<12;i++)s+=(+b[i])*(i%2?3:1);return b+((10-s%10)%10)}
-function nextBarcode(){const ns=Object.values(S.products).map(p=>p.barcode||'').filter(b=>/^200\d{10}$/.test(b)).map(b=>+b.slice(3,12));return ean13('200'+String((ns.length?Math.max(...ns):0)+1).padStart(9,'0'))}
+function nextBarcode(){const ns=prodList().map(p=>p.barcode||'').filter(b=>/^200\d{10}$/.test(b)).map(b=>+b.slice(3,12));return ean13('200'+String((ns.length?Math.max(...ns):0)+1).padStart(9,'0'))}
 function nextCode(col,pfx){const ns=Object.values(S[col]).map(x=>x.code||'').filter(c=>c.startsWith(pfx+'-')).map(c=>+c.split('-')[1]||0);return pfx+'-'+String((ns.length?Math.max(...ns):0)+1).padStart(4,'0')}
-function findProduct(q){q=String(q||'').trim();if(!q)return null;const ps=Object.values(S.products);const code=q.split(' — ')[0].trim();
+function findProduct(q){q=String(q||'').trim();if(!q)return null;const ps=prodList();const code=q.split(' — ')[0].trim();
  return ps.find(p=>p.barcode===q)||ps.find(p=>p.code===code)||ps.find(p=>(p.barcode||'')===code)||ps.find(p=>p.name===q)||null}
 const invCost=i=>(i.items||[]).reduce((a,x)=>a+(+x.costTotal||0),0);
 const invProfit=i=>n2(i.total-(+i.vat||0)-invCost(i));
@@ -267,7 +267,7 @@ function supStats(sid,f,t){let buys=0,paid=0,count=0,prets=0;pursOf('supplier',s
  paysOf('supplier',sid,'out').filter(p=>inRange(p.date,f,t)).forEach(p=>paid+=+p.amount);purRets('supplier',sid).filter(r=>inRange(r.date,f,t)).forEach(r=>prets+=retCredit(r));return {buys:n2(buys),paid:n2(paid),count,prets:n2(prets)}}
 // موجب = مستحق للمورد علينا
 function supBalance(sid,upto){const s=S.suppliers[sid];if(!s)return 0;const st=supStats(sid,null,upto);return n2((+s.opening||0)+st.buys-st.paid-st.prets)}
-function expiringBatches(days){const r=[];Object.values(S.products).forEach(p=>(p.batches||[]).forEach(b=>{if(b.qty>0&&b.expiry){const d=daysTo(b.expiry);if(d<=days)r.push({p,b,d})}}));return r.sort((a,b)=>a.d-b.d)}
+function expiringBatches(days){const r=[];prodList().forEach(p=>(p.batches||[]).forEach(b=>{if(b.qty>0&&b.expiry){const d=daysTo(b.expiry);if(d<=days)r.push({p,b,d})}}));return r.sort((a,b)=>a.d-b.d)}
 // توزيع السدادات: الفاتورة المختارة ← الرصيد الافتتاحي ← أقدم فاتورة
 let _alc={};
 function fifo(docs,openAmt,pays,refKey,lbl){const rem={},later={};docs.forEach(d=>{rem[d.id]=n2(d.total-d.paid);later[d.id]=[]});let openRem=Math.max(0,n2(openAmt));const pm={};let credit=0;
@@ -315,7 +315,7 @@ function render(){pendingRender=false;applyTheme(curTheme());_alc={};
  if($('#badge'))badgeShow();
 }
 window.addEventListener('hashchange',render);
-function updateLists(){$('#plist').innerHTML=Object.values(S.products).map(p=>`<option value="${esc(p.code+' — '+p.name)}">`).join('')}
+function updateLists(){$('#plist').innerHTML=prodList().map(p=>`<option value="${esc(p.code+' — '+p.name)}">`).join('')}
 function drawBarcodes(root){if(!window.JsBarcode)return;root.querySelectorAll('svg.bc').forEach(s=>{try{JsBarcode(s,s.dataset.code,{format:'CODE128',height:s.dataset.h||50,fontSize:14,margin:4,displayValue:true})}catch(e){}})}
 const PRINT_CSS=`body{font-family:Tahoma,Arial,sans-serif;direction:rtl;font-size:13px;color:#000;margin:10mm}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:4px;text-align:right}th{background:#eee}a{color:#000;text-decoration:none}.label{display:inline-block;width:48mm;height:28mm;border:1px dashed #999;margin:1mm;padding:1mm;text-align:center;overflow:hidden;font-size:9px;page-break-inside:avoid}.label svg{width:100%;height:14mm}@media print{.noprint{display:none}}`;
 async function printHTML(h,name){const a=$('#printArea');a.innerHTML=h;drawBarcodes(a);await new Promise(r=>setTimeout(r,80));const html=a.innerHTML;a.innerHTML='';
@@ -326,7 +326,7 @@ function vDash(){
  const s=settings(),t=today(),m=t.slice(0,7),inv=activeInv();
  const mi=inv.filter(i=>i.date.startsWith(m)),rT=saleRetsIn(t,t),rM=saleRetsIn(m+'-01',monthEnd(m));
  const debt=Object.values(S.customers).map(c=>({c,b:balance(c.id)})).filter(x=>x.b>0.009).sort((a,b)=>b.b-a.b);
- const prods=Object.values(S.products);
+ const prods=prodList();
  const low=prods.filter(p=>stockOf(p)<=(+p.minStock||0));
  const exp=expiringBatches(s.expiryDays);
  const val=prods.reduce((a,p)=>a+(p.batches||[]).reduce((x,b)=>x+b.qty*b.cost,0),0);
@@ -354,14 +354,27 @@ function vDash(){
 
 // ---------- الأصناف ----------
 let pf={q:'',cat:''};
+// الأصناف المحذوفة بتفضل محفوظة عشان الفواتير القديمة، بس مش بتظهر في أي مكان
+const prodList=()=>Object.values(S.products).filter(p=>p&&!p.deleted);
+function prodRefs(id){const cols=['invoices','purchases','returns','quotes','movements','units','promos','tickets'];let n=0;for(const c of cols)for(const d of Object.values(S[c]||{})){if(JSON.stringify(d).includes('"'+id+'"'))n++}return n}
+async function deleteProduct(id){const p=S.products[id];if(!p)return;if(!can('cancel'))return toast('🚫 الحذف للمالك أو المدير بس');
+ const st=stockOf(p),refs=prodRefs(id),hard=!refs&&CUR.role==='owner';
+ if(!(await ask(`<b>متأكد إنك عايز تحذف الصنف "${esc(p.name)}"؟</b>${st>0?`<br><br>⚠️ لسه فيه منه <b>${st} ${esc(p.unit||'')}</b> في المخزن — الكمية دي هتتشال من حساب المخزن.`:''}<br><br>${hard?'الصنف ملوش أي حركة، فهيتمسح نهائيًا.':'الصنف ليه فواتير أو حركات قديمة، فهيختفي من البرنامج والمتجر، بس الفواتير القديمة هتفضل سليمة، وتقدر ترجّعه من "الأصناف المحذوفة".'}`,'🗑️ أيوه احذف',true)))return;
+ if(st>0&&!(await ask(`تأكيد أخير: حذف "${esc(p.name)}" ومعاه ${st} ${esc(p.unit||'')} من المخزن؟`,'احذف',true)))return;
+ try{if(hard){const {error}=await SB.from('docs').delete().eq('shop_id',SHOP).eq('col','products').eq('id',id);if(error)throw new Error(error.message);delete S.products[id];if(SRV.products)delete SRV.products[id];_alc={}}
+  else await put('products',Object.assign({},p,{deleted:true,hideOnline:true,deletedAt:Date.now(),deletedBy:CUR.name}));
+  log('حذف صنف',p.code+' — '+p.name+(st>0?' (رصيد '+st+')':''));toast('🗑️ اتحذف الصنف');closeModal();location.hash='products';render()}catch(e){toast('❌ '+e.message)}}
+async function restoreProduct(id){const p=S.products[id];if(!p)return;if(!(await ask(`ترجّع الصنف "${esc(p.name)}"؟`,'رجّعه')))return;
+ const q=Object.assign({},p,{deleted:false,hideOnline:false});delete q.deletedAt;delete q.deletedBy;await put('products',q);log('استرجاع صنف',p.name);toast('✅ الصنف رجع');render()}
+function deletedProductsDlg(){const L=Object.values(S.products).filter(p=>p.deleted);openModal(`<h2>🗑️ الأصناف المحذوفة</h2><table><tr><th>الكود</th><th>الصنف</th><th>اتحذف</th><th></th></tr>${L.map(p=>`<tr><td>${esc(p.code)}</td><td>${esc(p.name)}</td><td class="mute" style="font-size:12px">${p.deletedAt?new Date(p.deletedAt).toLocaleDateString('ar-EG'):''} ${esc(p.deletedBy||'')}</td><td>${can('cancel')?`<button class="sm" onclick="closeModal();restoreProduct('${p.id}')">↩️ رجّعه</button>`:''}</td></tr>`).join('')||'<tr><td colspan="4" class="mute">مفيش</td></tr>'}</table><div class="row"><button class="s" onclick="closeModal()">إغلاق</button></div>`)}
 function vProducts(){
- const ps=Object.values(S.products).sort((a,b)=>(a.code>b.code?1:-1));
+ const ps=prodList().sort((a,b)=>(a.code>b.code?1:-1));
  return `<h1>📦 الأصناف</h1>
  <div class="toolbar"><input placeholder="🔍 بحث بالاسم / الكود / امسح الباركود" value="${esc(pf.q)}" oninput="pf.q=this.value;filterProducts()" autofocus>
  <select onchange="pf.cat=this.value;filterProducts()"><option value="">كل الأقسام</option>${CATS.map(c=>`<option ${pf.cat===c?'selected':''}>${c}</option>`).join('')}</select>
- <button onclick="productForm()">➕ صنف جديد</button><a class="btn s" href="#promos">🎁 العروض</a></div>
+ <button onclick="productForm()">➕ صنف جديد</button><a class="btn s" href="#promos">🎁 العروض</a>${Object.values(S.products).some(p=>p.deleted)?`<button class="s" onclick="deletedProductsDlg()">🗑️ المحذوفة (${Object.values(S.products).filter(p=>p.deleted).length})</button>`:''}</div>
  <div class="card scroll" style="max-height:none"><table id="ptable"><tr><th>الكود</th><th>الصنف</th><th>القسم</th><th>الرصيد</th><th class="cost">آخر شراء</th><th>${TIERS.retail}</th><th>${TIERS.rep}</th><th>${TIERS.trade}</th><th>أقرب صلاحية</th><th></th></tr>
- ${ps.map(p=>{const st=stockOf(p);return `<tr data-s="${esc((p.code+' '+p.name+' '+(p.barcode||'')+' '+(p.brand||'')).toLowerCase())}" data-c="${esc(p.category)}"><td>${esc(p.code)}</td><td><a href="#product/${p.id}" class="b">${esc(p.name)}</a><div class="mute" style="font-size:11px">${esc(p.barcode||'')}</div></td><td>${esc(p.category)}</td><td class="num ${st<=(+p.minStock||0)?'bad b':''}">${st} ${esc(p.unit||'')}</td><td class="num cost">${money(p.cost)}</td><td class="num">${money(p.prices.retail)}</td><td class="num">${money(p.prices.rep)}</td><td class="num">${money(p.prices.trade)}</td><td>${expTag(nearestExpiry(p))}</td><td><button class="s sm" onclick="productForm('${p.id}')">تعديل</button> <button class="s sm" onclick="labelDialog('${p.id}')">🏷️</button></td></tr>`}).join('')}
+ ${ps.map(p=>{const st=stockOf(p);return `<tr data-s="${esc((p.code+' '+p.name+' '+(p.barcode||'')+' '+(p.brand||'')).toLowerCase())}" data-c="${esc(p.category)}"><td>${esc(p.code)}</td><td><a href="#product/${p.id}" class="b">${esc(p.name)}</a><div class="mute" style="font-size:11px">${esc(p.barcode||'')}</div></td><td>${esc(p.category)}</td><td class="num ${st<=(+p.minStock||0)?'bad b':''}">${st} ${esc(p.unit||'')}</td><td class="num cost">${money(p.cost)}</td><td class="num">${money(p.prices.retail)}</td><td class="num">${money(p.prices.rep)}</td><td class="num">${money(p.prices.trade)}</td><td>${expTag(nearestExpiry(p))}</td><td><button class="s sm" onclick="productForm('${p.id}')">تعديل</button> <button class="s sm" onclick="labelDialog('${p.id}')">🏷️</button>${can('cancel')?` <button class="d sm" title="حذف الصنف" onclick="deleteProduct('${p.id}')">🗑️</button>`:''}</td></tr>`}).join('')}
  </table>${ps.length?'':'<div class="mute" style="padding:20px;text-align:center">لا توجد أصناف — اضغط "صنف جديد"</div>'}</div>`}
 function filterProducts(){const q=pf.q.toLowerCase().trim();document.querySelectorAll('#ptable tr[data-s]').forEach(r=>{r.style.display=(!q||r.dataset.s.includes(q))&&(!pf.cat||r.dataset.c===pf.cat)?'':'none'})}
 
@@ -393,8 +406,8 @@ async function saveProduct(id){
  const g=k=>$('#pf_'+k)?$('#pf_'+k).value.trim():'';
  if(!g('name'))return toast('اكتب اسم الصنف');
  const bc=g('bc'),code=g('code');
- if(bc&&Object.values(S.products).some(p=>p.barcode===bc&&p.id!==id))return toast('⚠️ الباركود ده مستخدم لصنف تاني');
- if(Object.values(S.products).some(p=>p.code===code&&p.id!==id))return toast('⚠️ الكود ده مستخدم');
+ if(bc&&prodList().some(p=>p.barcode===bc&&p.id!==id))return toast('⚠️ الباركود ده مستخدم لصنف تاني');
+ if(prodList().some(p=>p.code===code&&p.id!==id))return toast('⚠️ الكود ده مستخدم');
  const old=id?S.products[id]:null;
  const p=Object.assign({},old||{id:uid(),batches:[],createdAt:Date.now()},{name:g('name'),brand:g('brand'),category:g('cat'),unit:g('unit'),code,barcode:bc,cost:n2(g('cost')),minStock:+g('min')||0,notes:g('notes'),hideOnline:$('#pf_ho').checked,trackSerial:$('#pf_sr').checked,warrantyMonths:+g('wm')||0,
   margins:{retail:+g('m_retail'),rep:+g('m_rep'),trade:+g('m_trade')},prices:{retail:n2(g('p_retail')),rep:n2(g('p_rep')),trade:n2(g('p_trade'))}});
@@ -416,8 +429,8 @@ function vProduct(id){const p=S.products[id];if(!p)return '<div class="card">ا�
  let soldQ=0,rev=0,cogs=0;const byT={retail:0,rep:0,trade:0};
  activeInv().forEach(i=>i.items.forEach(x=>{if(x.productId===id){const l=x.lineNet;soldQ+=x.qty;rev+=l;cogs+=x.costTotal;byT[i.tier]+=x.qty}}));retsAll().filter(r=>r.kind==='sale').forEach(r=>r.items.forEach(x=>{if(x.productId===id){soldQ-=x.qty;rev-=x.qty*x.unitNet;cogs-=x.costTotal}}));
  const invDisc=0;
- return `<div class="toolbar"><a class="btn s" href="#products">→ الأصناف</a><button onclick="productForm('${id}')">✏️ تعديل</button><button class="s" onclick="labelDialog('${id}')">🏷️ ملصق باركود</button><a class="btn s" href="#purchase" onclick="pu.items.push({productId:'${id}',qty:1,cost:S.products['${id}'].cost,expiry:'',batchNo:''})">📥 فاتورة شراء</a></div>
- <h1>كارت صنف: ${esc(p.name)}</h1>
+ return `<div class="toolbar"><a class="btn s" href="#products">→ الأصناف</a><button onclick="productForm('${id}')">✏️ تعديل</button><button class="s" onclick="labelDialog('${id}')">🏷️ ملصق باركود</button>${can('cancel')&&!p.deleted?`<button class="d" onclick="deleteProduct('${id}')">🗑️ حذف الصنف</button>`:''}${p.deleted?`<button onclick="restoreProduct('${id}')">↩️ رجّع الصنف</button>`:''}<a class="btn s" href="#purchase" onclick="pu.items.push({productId:'${id}',qty:1,cost:S.products['${id}'].cost,expiry:'',batchNo:''})">📥 فاتورة شراء</a></div>
+ ${p.deleted?`<div class="alert a-warn">🗑️ الصنف ده محذوف${p.deletedBy?' — حذفه '+esc(p.deletedBy):''}</div>`:''}<h1>كارت صنف: ${esc(p.name)}</h1>
  <div class="grid g2"><div class="card"><table>
   <tr><td class="mute">الكود</td><td class="b">${esc(p.code)}</td></tr><tr><td class="mute">القسم</td><td>${esc(p.category)}</td></tr><tr><td class="mute">الماركة</td><td>${esc(p.brand||'-')}</td></tr><tr><td class="mute">الوحدة</td><td>${esc(p.unit||'-')}</td></tr>
   <tr><td class="mute">الرصيد الحالي</td><td class="b">${stockOf(p)} <span class="mute">(صالح للبيع: ${sellableOf(p)})</span></td></tr>${WH().length>1?`<tr><td class="mute">حسب المخزن</td><td>${WH().map(w=>esc(w.name)+': <b>'+stockOf(p,w.id)+'</b>').join(' · ')}</td></tr>`:''}<tr><td class="mute">حد الطلب</td><td>${+p.minStock||0}</td></tr>
@@ -497,7 +510,7 @@ async function cancelPurchase(id){if(!can('cancel'))return toast('🚫 العم�
 
 // ---------- المخازن والفروع ----------
 let tr={productId:'',from:'main',to:'',qty:'',note:''};
-function vStores(){const W=WH(),ps=Object.values(S.products).filter(p=>stockOf(p)>0).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+function vStores(){const W=WH(),ps=prodList().filter(p=>stockOf(p)>0).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
  const tv=W.map(w=>ps.reduce((a,p)=>a+(p.batches||[]).filter(b=>bWh(b)===w.id).reduce((x,b)=>x+b.qty*b.cost,0),0));
  const trs=Object.values(S.movements).filter(m=>m.type==='transfer').sort((a,b)=>b.createdAt-a.createdAt).slice(0,20);const p=S.products[tr.productId];
  return `<h1>🏬 المخازن والفروع</h1>
@@ -573,7 +586,7 @@ function custItems(q){if(!q.trim())return [];return Object.values(S.customers).m
 function partyItems(q){if(!q.trim())return [];const R=[];Object.values(S.suppliers).forEach(s=>{const r=custMatch(s,q);if(r>=0)R.push({r,id:'supplier:'+s.id,name:s.name,html:`<div><div class="b">🏭 ${esc(s.name)}</div><div class="sub">${esc(s.code)} · ${esc(s.type||'مورد')} · 📞 ${esc(s.phone||'-')}</div></div><div class="sub">مستحق له ${money(supBalance(s.id))}</div>`})});
  Object.values(S.customers).forEach(c=>{const r=custMatch(c,q);if(r>=0)R.push({r:r+.5,id:'customer:'+c.id,name:c.name,html:`<div><div class="b">👤 ${esc(c.name)}</div><div class="sub">${esc(c.code)} · ${TIERS[c.type]} · 📞 ${esc(c.phone||'-')}</div></div><div class="sub">${balTag(balance(c.id))}</div>`})});
  return R.sort((a,b)=>a.r-b.r||a.name.localeCompare(b.name,'ar')).slice(0,12)}
-function acMatches(q){q=norm(q);if(!q)return [];const R=[];Object.values(S.products).forEach(p=>{const n=norm(p.name),words=n.split(/\s+/);let r=-1;
+function acMatches(q){q=norm(q);if(!q)return [];const R=[];prodList().forEach(p=>{const n=norm(p.name),words=n.split(/\s+/);let r=-1;
  if(n.startsWith(q))r=0;else if(norm(p.code).startsWith(q)||(p.barcode||'').startsWith(q))r=1;else if(words.some(w=>w.startsWith(q))||norm(p.brand).startsWith(q))r=2;else if(n.includes(q))r=3;if(r>=0)R.push({p,r})});
  return R.sort((a,b)=>a.r-b.r||((sellableOf(b.p)>0)-(sellableOf(a.p)>0))||a.p.name.localeCompare(b.p.name,'ar')).slice(0,15).map(x=>x.p)}
 function hl(name,q){const n=norm(name),i=n.indexOf(norm(q));if(i<0||norm(q).length!==q.trim().length)return esc(name);return esc(name.slice(0,i))+'<mark>'+esc(name.slice(i,i+q.trim().length))+'</mark>'+esc(name.slice(i+q.trim().length))}
@@ -981,9 +994,9 @@ function lastSupplierOf(pid){const L=activePur().filter(x=>x.items.some(i=>i.pro
 function soldQtySince(pid,from){let q=0;activeInv().filter(i=>i.date>=from).forEach(i=>i.items.forEach(x=>{if(x.productId===pid)q+=x.qty}));retsAll().filter(r=>r.kind==='sale'&&r.date>=from).forEach(r=>r.items.forEach(x=>{if(x.productId===pid)q-=x.qty}));return Math.max(0,q)}
 function lastSaleDate(pid){let d='';activeInv().forEach(i=>{if(i.date>d&&i.items.some(x=>x.productId===pid))d=i.date});return d}
 let ro={cover:30,dead:90};
-function reorderList(){const from=new Date(Date.now()-90*864e5).toISOString().slice(0,10);return Object.values(S.products).map(p=>{const sold=soldQtySince(p.id,from),daily=sold/90,st=stockOf(p),need=Math.ceil(daily*ro.cover+(+p.minStock||0)-st);return {p,sold,daily,st,need,days:daily>0?Math.floor(st/daily):null,sup:lastSupplierOf(p.id)}}).filter(x=>x.need>0&&(x.sold>0||x.st<=(+x.p.minStock||0)))}
+function reorderList(){const from=new Date(Date.now()-90*864e5).toISOString().slice(0,10);return prodList().map(p=>{const sold=soldQtySince(p.id,from),daily=sold/90,st=stockOf(p),need=Math.ceil(daily*ro.cover+(+p.minStock||0)-st);return {p,sold,daily,st,need,days:daily>0?Math.floor(st/daily):null,sup:lastSupplierOf(p.id)}}).filter(x=>x.need>0&&(x.sold>0||x.st<=(+x.p.minStock||0)))}
 function rReorder(){const L=reorderList(),G={};L.forEach(x=>{const k=x.sup?x.sup.type+':'+x.sup.id:'none';(G[k]=G[k]||[]).push(x)});
- const dead=Object.values(S.products).filter(p=>stockOf(p)>0).map(p=>{const ls=lastSaleDate(p.id);const first=(p.batches||[]).filter(b=>b.qty>0).map(b=>b.date).sort()[0]||'';const ref=ls||first;return {p,ls,age:ref?-daysTo(ref):0,val:(p.batches||[]).reduce((a,b)=>a+b.qty*b.cost,0)}}).filter(x=>x.age>=ro.dead).sort((a,b)=>b.val-a.val);
+ const dead=prodList().filter(p=>stockOf(p)>0).map(p=>{const ls=lastSaleDate(p.id);const first=(p.batches||[]).filter(b=>b.qty>0).map(b=>b.date).sort()[0]||'';const ref=ls||first;return {p,ls,age:ref?-daysTo(ref):0,val:(p.batches||[]).reduce((a,b)=>a+b.qty*b.cost,0)}}).filter(x=>x.age>=ro.dead).sort((a,b)=>b.val-a.val);
  return `<div class="card"><div class="toolbar"><label>يكفي لمدة (يوم)</label><input type="number" value="${ro.cover}" style="min-width:80px;width:90px" onchange="ro.cover=+this.value||30;render()"><span class="mute">الاقتراح = متوسط البيع اليومي آخر 90 يوم × المدة + حد الطلب − الرصيد</span></div>
  ${Object.entries(G).map(([k,arr])=>{const [t,id]=k.split(':'),nm=k==='none'?'أصناف ملهاش مورد سابق':partyName(t,id),ph=k==='none'?'':(t==='supplier'?S.suppliers[id]?.phone:S.customers[id]?.phone);const txt=`طلبية من ${settings().shopName}:\n\n${arr.map(x=>`• ${x.p.name} — ${x.need} ${x.p.unit||''}`).join('\n')}\n\nبرجاء تأكيد التوافر والسعر 🙏`;
   return `<h2 style="margin-top:14px">${k==='none'?'📦':'🏭'} ${esc(nm)}</h2><div class="scroll"><table><tr><th>الصنف</th><th>الرصيد</th><th>حد الطلب</th><th>اتباع آخر 90 يوم</th><th>يكفي</th><th>الكمية المقترحة</th><th>آخر سعر</th></tr>${arr.map(x=>`<tr><td><a href="#product/${x.p.id}">${esc(x.p.name)}</a></td><td class="num ${x.st<=(+x.p.minStock||0)?'bad b':''}">${x.st}</td><td class="num">${+x.p.minStock||0}</td><td class="num">${x.sold}</td><td>${x.days==null?'-':x.days+' يوم'}</td><td class="num b">${x.need}</td><td class="num">${money(x.p.cost)}</td></tr>`).join('')}</table></div>
@@ -1091,7 +1104,7 @@ function rCost(){const f=rcAll?null:rp.month+'-01',t=rcAll?null:monthEnd(rp.mont
  <p class="mute">الأرباح في الفواتير والتقارير بتتحسب بالتكلفة الحقيقية لكل دفعة اتباع منها، مش بآخر سعر. يعني لو عندك من نفس الصنف دفعة قديمة أرخص ودفعة جديدة أغلى، كل قطعة بتتحسب بتكلفتها.</p></div>`}
 function rExpiry(){const s=settings(),L=expiringBatches(365);return `<div class="card"><h2>تشغيلات منتهية أو تنتهي خلال سنة</h2><p class="mute">حد التنبيه الحالي: ${s.expiryDays} يوم (من الإعدادات). التشغيلات المنتهية مش بتتباع تلقائيًا.</p><table><tr><th>الصنف</th><th>التشغيلة</th><th>الكمية</th><th>قيمة التكلفة</th><th>الصلاحية</th><th>متبقي</th></tr>
  ${L.map(x=>`<tr><td><a href="#product/${x.p.id}">${esc(x.p.name)}</a></td><td>${esc(x.b.batchNo||'-')}</td><td class="num">${x.b.qty}</td><td class="num">${money(x.b.qty*x.b.cost)}</td><td>${expTag(x.b.expiry)}</td><td class="num ${x.d<0?'bad b':''}">${x.d} يوم</td></tr>`).join('')||'<tr><td colspan="6" class="mute">لا يوجد</td></tr>'}</table></div>`}
-function rStock(){const W=rp.wh||'';const ps=Object.values(S.products);let vc=0,vr=0;const bv=p=>(p.batches||[]).filter(b=>!W||bWh(b)===W).reduce((a,b)=>a+b.qty*b.cost,0);ps.forEach(p=>{vc+=bv(p);vr+=stockOf(p,W)*p.prices.retail});
+function rStock(){const W=rp.wh||'';const ps=prodList();let vc=0,vr=0;const bv=p=>(p.batches||[]).filter(b=>!W||bWh(b)===W).reduce((a,b)=>a+b.qty*b.cost,0);ps.forEach(p=>{vc+=bv(p);vr+=stockOf(p,W)*p.prices.retail});
  return `<div class="toolbar"><label>المخزن</label><select onchange="rp.wh=this.value;render()"><option value="">كل المخازن</option>${WH().map(w=>`<option value="${w.id}" ${w.id===W?'selected':''}>${esc(w.name)}</option>`).join('')}</select></div>
  <div class="grid g4" style="margin-bottom:12px"><div class="stat"><div class="l">قيمة المخزون بالتكلفة</div><div class="v num">${money(vc)}</div></div><div class="stat"><div class="l">قيمته بسعر العميل المباشر</div><div class="v num">${money(vr)}</div></div><div class="stat"><div class="l">ربح متوقع</div><div class="v num ok">${money(vr-vc)}</div></div></div>
  <div class="card scroll"><table><tr><th>الكود</th><th>الصنف</th><th>القسم</th><th>الرصيد</th><th>حد الطلب</th><th>آخر سعر شراء</th><th>متوسط التكلفة</th><th>قيمة التكلفة</th><th>الحالة</th></tr>${ps.sort((a,b)=>stockOf(a,W)-stockOf(b,W)).map(p=>{const q=stockOf(p,W);return `<tr><td>${esc(p.code)}</td><td><a href="#product/${p.id}">${esc(p.name)}</a></td><td>${esc(p.category)}</td><td class="num">${q}</td><td class="num">${+p.minStock||0}</td><td class="num">${money(p.cost)}</td><td class="num">${money(avgCost(p))}</td><td class="num">${money(bv(p))}</td><td>${q<=0?'<span class="tag t-bad">نفد</span>':q<=(+p.minStock||0)?'<span class="tag t-warn">اطلب</span>':'<span class="tag t-ok">متوفر</span>'}</td></tr>`}).join('')}</table></div>`}
@@ -1379,7 +1392,7 @@ function vSettings(){const s=settings();return `<h1>⚙️ الإعدادات</h
  <div class="row"><button class="s" onclick="exportData()">⬇️ تصدير نسخة (JSON)</button><label class="btn s" style="margin:0">⬆️ استرجاع نسخة<input type="file" accept=".json" style="display:none" onchange="importData(this.files[0])"></label></div></div>`}
 async function saveSettings(){const g=k=>$('#st_'+k).value.trim();const s=Object.assign(settings(),{shopName:g('name'),phone:g('phone'),address:g('addr'),margins:{retail:+g('m_retail'),rep:+g('m_rep'),trade:+g('m_trade')},roundUp:$('#st_round').checked,expiryDays:+g('exp')||90,minStock:+g('min')||0,vatOn:$('#st_vat').checked,vatRate:+g('vr')||0,taxNo:g('tax'),crNo:g('cr'),ownerPhone:g('owner')});await put('settings',s);toast('✅ تم حفظ الإعدادات');render()}
 async function applyMargins(){if(!(await ask('هيتم تغيير هوامش الربح وأسعار البيع لكل الأصناف حسب الهوامش الافتراضية وآخر سعر شراء. متأكد؟','نعم، طبّق')))return;await saveSettings();const s=settings();
- for(const p0 of Object.values(S.products)){const p=JSON.parse(JSON.stringify(p0));p.margins={...s.margins};Object.keys(TIERS).forEach(t=>p.prices[t]=calcPrice(p.cost,s.margins[t]));await put('products',p)}toast('✅ تم إعادة تسعير كل الأصناف');render()}
+ for(const p0 of prodList()){const p=JSON.parse(JSON.stringify(p0));p.margins={...s.margins};Object.keys(TIERS).forEach(t=>p.prices[t]=calcPrice(p.cost,s.margins[t]));await put('products',p)}toast('✅ تم إعادة تسعير كل الأصناف');render()}
 async function download(name,content,type){try{const d=await claude.use('downloads');if(d){await d.save({filename:name,data:content});toast('✅ تم حفظ الملف: '+name+' — افتحه للطباعة/الاستخدام');return}}catch(e){if(e&&/declin|cancel|abort/i.test(e.message||e.code||''))return toast('تم الإلغاء')}
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 function exportData(){download('dentstore-backup-'+today()+'.json',JSON.stringify(S),'application/json')}
