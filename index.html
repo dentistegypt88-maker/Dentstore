@@ -147,11 +147,14 @@ async function loadShop(){
  SHOPNAME=sh.name;SHOPINFO=sh;await loadMsgs();
  $('#view').innerHTML='<div class="card">⏳ جاري تحميل بيانات المحل…</div>';
  COLS.forEach(c=>S[c]={});let from=0;
- while(true){const {data,error:e}=await SB.from('docs').select('col,id,data').eq('shop_id',SHOP).range(from,from+999);if(e){toast('خطأ في التحميل: '+e.message);break}
-  (data||[]).forEach(r=>{(S[r.col]=S[r.col]||{})[r.id]=r.data});if(!data||data.length<1000)break;from+=1000}
+ for(const k in SRV)delete SRV[k];
+ while(true){const {data,error:e}=await SB.rpc('ds_load',{p_shop:SHOP,p_from:from,p_limit:1000});if(e){toast('خطأ في التحميل: '+e.message);break}
+  (data||[]).forEach(r=>{(S[r.col]=S[r.col]||{})[r.id]=r.data;srvSet(r.col,r.id,r.data)});if(!data||data.length<1000)break;from+=1000}
  _alc={};await loadMembers();await hrPendingCount();await ooCount();
- SB.channel('docs-'+SHOP).on('postgres_changes',{event:'*',schema:'public',table:'docs',filter:'shop_id=eq.'+SHOP},p=>{
-  if(p.eventType==='DELETE'){const o=p.old;if(o&&S[o.col])delete S[o.col][o.id]}else{const r=p.new;(S[r.col]=S[r.col]||{})[r.id]=r.data}_alc={};scheduleRender()})
+ SB.channel('docs-'+SHOP).on('postgres_changes',{event:'*',schema:'public',table:'doc_events',filter:'shop_id=eq.'+SHOP},async p=>{
+  const r=p.new&&p.new.col?p.new:p.old;if(!r||!r.col)return;
+  const {data,error}=await SB.rpc('ds_get_doc',{p_shop:SHOP,p_col:r.col,p_id:r.id});if(error)return;
+  if(data==null){if(S[r.col])delete S[r.col][r.id];if(SRV[r.col])delete SRV[r.col][r.id]}else{(S[r.col]=S[r.col]||{})[r.id]=data;srvSet(r.col,r.id,data)}_alc={};scheduleRender()})
  .on('postgres_changes',{event:'*',schema:'public',table:'members',filter:'shop_id=eq.'+SHOP},()=>loadMembers().then(()=>{const me=MEMBERS.find(x=>x.user_id===CUR.id);if(!me||!me.active){logout();return}CUR=Object.assign(CUR,{name:me.name,role:me.role,wh:me.wh||'',maxDisc:me.max_disc==null?'':me.max_disc});scheduleRender()}))
  .on('postgres_changes',{event:'*',schema:'public',table:'shops',filter:'id=eq.'+SHOP},()=>reloadShopInfo())
  .on('postgres_changes',{event:'INSERT',schema:'public',table:'online_orders',filter:'shop_id=eq.'+SHOP},p=>{if(!canPage('online'))return;OO.newCount++;if(OO.list)OO.list.unshift(p.new);toast('🛒 طلب أونلاين جديد #'+p.new.no+' — '+p.new.cust_name+' ('+money(p.new.total)+')');try{beep(true)}catch(e){}scheduleRender()})
@@ -163,14 +166,43 @@ async function loadMembers(){const {data}=await SB.from('members').select('*').e
  const {data:pay}=await SB.from('member_pay').select('user_id,salary').eq('shop_id',SHOP);const PM={};(pay||[]).forEach(x=>PM[x.user_id]=x.salary);MEMBERS.forEach(m=>{m.salary=PM[m.user_id]??null})}
 // كلمة السر المؤقتة بتظهر للمالك مرة واحدة بس — السيرفر مش بيحفظها
 function showTempPw(name,login,pw){openModal(`<h2>✅ بيانات دخول ${esc(name)}</h2><p>ابعت للموظف البيانات دي — كلمة السر دي مش هتظهر تاني:</p><div class="card" style="font-size:18px;text-align:center"><div>اسم الدخول: <b dir="ltr">${esc(login)}</b></div><div>كلمة السر المؤقتة: <b dir="ltr">${esc(pw)}</b></div></div><p class="mute">أول ما يدخل هيطلب منه يغيّر كلمة السر.</p><div class="row"><button id="tp_copy">📋 نسخ</button><button class="s" onclick="closeModal()">تمام</button></div>`);const b=$('#tp_copy');if(b)b.onclick=()=>navigator.clipboard.writeText('اسم الدخول: '+login+'\nكلمة السر المؤقتة: '+pw+'\nالرابط: '+location.href.split('#')[0]).then(()=>toast('اتنسخ'))}
+// ===== الحفظ: كل الكتابة بتعدّي على ds_commit في السيرفر (ذرّي، والمخزون بيتعدّل تحت قفل) =====
+const SRV={};let TX=null;
+function srvSet(col,id,d){(SRV[col]=SRV[col]||{})[id]=d==null?null:JSON.parse(JSON.stringify(d))}
+const _canon=o=>JSON.stringify(Object.keys(o).sort().reduce((a,k)=>(a[k]=o[k],a),{}));
+function stockOps(id,nw){const old=(((SRV.products||{})[id])||{}).batches||[];const om={};old.forEach(b=>{if(b&&b.id)om[b.id]=b});const ops=[];
+ (nw.batches||[]).forEach(b=>{if(!b.id)b.id=uid();const meta=Object.assign({},b);delete meta.qty;delete meta.id;const o=om[b.id];
+  if(!o){ops.push({p:id,b:b.id,d:n2(+b.qty||0),batch:meta});return}
+  delete om[b.id];const d=n2((+b.qty||0)-(+o.qty||0));const om2=Object.assign({},o);delete om2.qty;delete om2.id;
+  if(CUR&&CUR.role==='cashier'){if(d)ops.push({p:id,b:b.id,d});return}
+  const ch=_canon(meta)!==_canon(om2);if(d||ch)ops.push(Object.assign({p:id,b:b.id,d},ch?{batch:meta}:{}))});
+ Object.values(om).forEach(o=>{if(+o.qty)ops.push({p:id,b:o.id,d:-n2(+o.qty)})});return ops}
+function _same(a,b){const x=Object.assign({},a),y=Object.assign({},b||{});delete x.batches;delete y.batches;return _canon(x)===_canon(y)}
+function buildOps(col,obj){const ops=[],st=[];const ex=(SRV[col]||{})[obj.id];
+ if(col==='products'&&ex){st.push(...stockOps(obj.id,obj));if(!_same(obj,ex))ops.push({col,id:obj.id,data:obj})}
+ else ops.push({col,id:obj.id,data:obj});
+ return {ops,st}}
+async function commitOps(ops,st){if(!ops.length&&!st.length)return;
+ const {data,error}=await SB.rpc('ds_commit',{p_shop:SHOP,p_ops:ops,p_stock:st,p_counter:null});
+ if(error){const m=error.message||'';const msg=/row-level security|permission|مش مسموح/i.test(m)?'🚫 '+(m.includes('مش مسموح')?m:'مش مسموح لك بالعملية دي'):'⚠️ لم يتم الحفظ: '+m;
+  // رجّع البيانات زي ما هي في السيرفر
+  for(const o of ops.concat(st.map(x=>({col:'products',id:x.p})))){const d=(SRV[o.col]||{})[o.id];if(d)(S[o.col]=S[o.col]||{})[o.id]=JSON.parse(JSON.stringify(d));else if(S[o.col])delete S[o.col][o.id]}_alc={};
+  toast(msg);throw new Error(msg)}
+ (data&&data.docs||[]).forEach(d=>{(S[d.col]=S[d.col]||{})[d.id]=d.data;srvSet(d.col,d.id,d.data)});_alc={}}
 async function put(col,obj){
  if(CUR&&!obj.createdBy&&!(S[col]||{})[obj.id])obj.createdBy=CUR.name;
  const clean=JSON.parse(JSON.stringify(obj));(S[col]=S[col]||{})[obj.id]=clean;_alc={};
  if(!SB)return;
  if(expired()){const m='⛔ الاشتراك منتهي — مش هيتحفظ. جدّد الاشتراك';toast(m);throw new Error(m)}
- const {error}=await SB.from('docs').upsert({shop_id:SHOP,col,id:obj.id,data:clean});
- if(error){const msg=/row-level security|permission/i.test(error.message)?'🚫 مش مسموح لك بالعملية دي':'⚠️ لم يتم الحفظ: '+error.message;toast(msg);throw new Error(msg)}
+ if(TX){TX.push([col,clean]);return}
+ const {ops,st}=buildOps(col,clean);await commitOps(ops,st);
 }
+// كذا حفظة مع بعض في عملية واحدة (يا كلها تتحفظ يا ولا حاجة)
+async function atomic(fn){if(TX)return fn();TX=[];let q;try{await fn();q=TX}finally{TX=null}
+ const ops=[],st=[],seen={};
+ for(const [col,obj] of q){const k=col+'|'+obj.id;seen[k]=[col,obj]}
+ for(const [col,obj] of Object.values(seen)){const b=buildOps(col,obj);ops.push(...b.ops);st.push(...b.st)}
+ await commitOps(ops,st)}
 async function log(action,details){if(!SB||!SHOP||!CUR)return;await SB.from('audit_log').insert({shop_id:SHOP,user_id:CUR.id,user_name:CUR.name,action,summary:details?{details}:null})}
 function saveLocal(){}
 
@@ -584,9 +616,9 @@ async function saveInvoice(doPrint){if(saving)return;
   items.push({productId:x.productId,name:p.name,code:p.code,free:!!x.free,serials:p.trackSerial?parseSerials(x.serials):[],qty:x.qty,listPrice:p.prices[cart.tier],price:x.price,disc:+x.disc||0,unitNet:lc.unit,lineNet:lc.line,alloc:al,costTotal:n2(al.reduce((s,a)=>s+a.qty*a.cost,0))})}
  const prevBal=c?balance(c.id):0;
  const inv={id:invId,no,date:cart.date,customerId:cart.customerId,tier:cart.tier,wh:cart.wh,method:cart.method,items,subtotal:t.sub,discount:+cart.discount||0,net:t.net,vat:t.vat,vatRate:t.vatRate,shipping:t.ship,onlineOrder:cart.fromOrder||'',total:t.total,paid:n2(t.paid),remaining:t.rem,notes:cart.notes,prevBalance:prevBal,createdAt:Date.now()};
- for(const p of Object.values(prodUpd))await put('products',p);
+ await atomic(async()=>{for(const p of Object.values(prodUpd))await put('products',p);
  for(const it of items)await put('movements',{id:uid(),type:'out',productId:it.productId,qty:it.qty,price:it.unitNet,ref:`فاتورة ${no} — ${custName(cart.customerId)}`,date:cart.date,invoiceId:invId,wh:cart.wh,createdAt:Date.now()});
- await put('invoices',inv);
+ await put('invoices',inv);});
  for(const it of items)for(const sn of it.serials||[]){const u=S.units[sn],wm=+S.products[it.productId].warrantyMonths||0;if(u)await put('units',Object.assign({},u,{status:'sold',invoiceId:invId,customerId:cart.customerId,soldDate:cart.date,warrantyEnd:wm?addMonths(cart.date,wm):''}))}
  if(cart.fromOrder){const oid=cart.fromOrder;cart.fromOrder='';const oo=OO.list&&OO.list.find(x=>x.id===oid);if(oo)await ooUpdate(oid,{invoice_id:invId,status:['new','confirmed'].includes(oo.status)?'preparing':oo.status},'فاتورة '+no);else await SB.from('online_orders').update({invoice_id:invId,status:'preparing'}).eq('id',oid)}
  if(cart.fromQuote&&S.quotes[cart.fromQuote])await put('quotes',Object.assign({},S.quotes[cart.fromQuote],{status:'converted',invoiceId:invId}));
