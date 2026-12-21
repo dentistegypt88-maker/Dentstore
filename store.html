@@ -29,7 +29,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px so
 </style>
 </head>
 <body>
-<header><h1 id="title">🦷 المتجر</h1><button class="cartbtn" id="cartbtn" onclick="go('cart')" style="display:none">🛒 <span id="cc">0</span></button></header>
+<header><h1 id="title">🦷 المتجر</h1><button class="cartbtn" onclick="toggleLang()" style="background:transparent;color:#fff;border:1px solid #fff8">EN / ع</button><button class="cartbtn" id="cartbtn" onclick="go('cart')" style="display:none">🛒 <span id="cc">0</span></button></header>
 <main id="app"><div class="center">⏳ جاري التحميل…</div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -37,62 +37,69 @@ const SB_URL='https://ewbrnrzpafiuoolgpjqa.supabase.co',SB_KEY='sb_publishable_B
 const SB=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false}});
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const money=n=>(Math.round((+n||0)*100)/100).toLocaleString('ar-EG');
-let H='',D=null,CART={},Q='',CAT='',F={name:'',phone:'',area:'',address:'',note:'',pay:'',ship:'',payRef:''},BUSY=false,ERR='';
+const SYMS={EG:['ج','EGP'],SA:['ر.س','SAR'],AE:['د.إ','AED'],KW:['د.ك','KWD'],QA:['ر.ق','QAR'],BH:['د.ب','BHD'],OM:['ر.ع','OMR'],JO:['د.أ','JOD'],IQ:['د.ع','IQD'],LY:['د.ل','LYD'],MA:['د.م','MAD'],US:['$','$'],GB:['£','£'],DE:['€','€']};
+const SL=()=>{try{return localStorage.getItem('ds_store_lang')||(D&&D.shop&&D.shop.lang)||'ar'}catch(e){return 'ar'}};
+const SYM=()=>{const x=SYMS[(D&&D.shop&&D.shop.country)||'EG']||SYMS.EG;return SL()==='en'?x[1]:x[0]};
+const SEN={'جاري التحميل…':'Loading…','رجوع للأصناف':'Back to products','طلبك':'Your order','بياناتك':'Your details','الاسم (أو اسم العيادة) *':'Name (or clinic name) *','رقم الموبايل (واتساب) *':'Mobile (WhatsApp) *','الاستلام / الشحن':'Pickup / shipping','طريقة الدفع':'Payment method','ملاحظات (اختياري)':'Notes (optional)','الأصناف':'Items','الشحن':'Shipping','الإجمالي':'Total','ابعت الطلب':'Place order','جاري الإرسال…':'Sending…','الأسعار والكميات بتتأكد من المحل وقت الطلب.':'Prices and stock are confirmed by the shop.','كل الأقسام':'All categories','متاح':'In stock','نفد':'Out of stock','أضف للسلة':'Add to cart','طلبك وصل!':'Order received!','رقم الطلب':'Order no.','هنكلمك نأكد الطلب. تقدر تتابع حالته من الرابط ده:':'We will contact you to confirm. Track your order here:','تابع طلبك':'Track your order','كلّم المحل واتساب':'Chat with the shop','رجوع للمتجر':'Back to store','العنوان بالتفصيل *':'Full address *','المنطقة / المحافظة *':'Area / region *','اختار…':'Choose…','مجانًا من المحل':'Free — pickup at shop','حسب المنطقة':'Depends on area','دفع مقدم':'Prepaid','السلة فاضية':'Your cart is empty','استلمنا طلبك':'Received','اتأكد':'Confirmed','بيتجهز':'Preparing','اتشحن':'Shipped','اتسلم':'Delivered','الطلب اتلغى':'Order cancelled','اطلب تاني':'Order again','على الحساب (آجل)':'On account (credit)','كاش عند الاستلام':'Cash on delivery','استلام من المحل':'Pickup at shop','اتدفع':'Paid','للاستفسار:':'Questions:'};
+let _tb=false;function sTr(root){if(SL()!=='en'||_tb||!root)return;_tb=true;try{const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const k=n.nodeValue.trim();if(!k||!/[\u0600-\u06FF]/.test(k))continue;if(SEN[k]){n.nodeValue=n.nodeValue.replace(k,SEN[k]);continue}const m=k.match(/^([^\u0600-\u06FF]*?)([\u0600-\u06FF][^]*?)([^\u0600-\u06FF]*)$/);if(m&&SEN[m[2].trim()])n.nodeValue=n.nodeValue.replace(k,m[1]+SEN[m[2].trim()]+m[3])}document.querySelectorAll('[placeholder]').forEach(e=>{const v=e.getAttribute('placeholder');if(v.includes('دوّر'))e.setAttribute('placeholder','🔍 Search products…')})}finally{_tb=false}}
+new MutationObserver(()=>sTr(document.body)).observe(document.documentElement,{childList:true,subtree:true});
+function toggleLang(){try{localStorage.setItem('ds_store_lang',SL()==='en'?'ar':'en')}catch(e){}location.reload()}
+const money=n=>(Math.round((+n||0)*100)/100).toLocaleString(SL()==='en'?'en-US':'ar-EG');
+let H='',PT='',BASE='',D=null,CART={},Q='',CAT='',F={name:'',phone:'',area:'',address:'',note:'',pay:'',ship:'',payRef:''},BUSY=false,ERR='';
 const ST={new:'استلمنا طلبك',confirmed:'اتأكد',preparing:'بيتجهز',shipped:'اتشحن',delivered:'اتسلم',cancelled:'اتلغى'};
-function go(v){location.hash=H+(v?'/'+v:'')}
-function saveCart(){try{localStorage.setItem('ds_cart_'+H,JSON.stringify({c:CART,f:F}))}catch(e){}}
-function loadCart(){try{const o=JSON.parse(localStorage.getItem('ds_cart_'+H)||'{}');CART=o.c||{};Object.assign(F,o.f||{},{payRef:''})}catch(e){}}
+function go(v){location.hash=BASE+(v?'/'+v:'')}
+function saveCart(){try{localStorage.setItem('ds_cart_'+BASE,JSON.stringify({c:CART,f:F}))}catch(e){}}
+function loadCart(){try{const o=JSON.parse(localStorage.getItem('ds_cart_'+BASE)||'{}');CART=o.c||{};Object.assign(F,o.f||{},{payRef:''})}catch(e){}}
 async function boot(){
   const parts=decodeURIComponent(location.hash.slice(1)).split('/');
   if(parts[0]==='track'||parts[1]==='track')return track(parts[0]==='track'?parts[1]:parts[2]);
-  const h=(parts[0]||'').toLowerCase().trim();
+  const h=(parts[0]||'').toLowerCase().trim(),pt=parts[1]==='c'?(parts[2]||''):'';
   if(!h){$('#app').innerHTML='<div class="center">اكتب اسم المحل في الرابط: store.html#اسم_المحل</div>';return}
-  if(h!==H||!D){H=h;loadCart();const {data,error}=await SB.rpc('store_public',{p_handle:h});
+  if(h!==H||pt!==PT||!D){H=h;PT=pt;BASE=pt?h+'/c/'+pt:h;loadCart();const {data,error}=pt?await SB.rpc('portal_info',{p_handle:h,p_token:pt}):await SB.rpc('store_public',{p_handle:h});
     if(error){$('#app').innerHTML=`<div class="center">😕 ${esc(clean(error.message))}</div>`;return}D=data;
     for(const id in CART)if(!D.products.find(p=>p.id===id))delete CART[id];
-    $('#title').textContent='🦷 '+D.shop.name;document.title=D.shop.name+' — اطلب أونلاين';
+    $('#title').textContent='🦷 '+D.shop.name;if(SL()==='en'){document.documentElement.dir='ltr';document.documentElement.lang='en'}if(D.customer){const c=D.customer;F.name=F.name||c.name;F.phone=F.phone||c.phone||'';F.address=F.address||c.address||'';if(c.credit)D.online.payments=[{id:'account',label:'على الحساب (آجل)',on:true}].concat(D.online.payments);D.online.minOrder=0;D.online.intro=`أهلاً ${c.name} 👋 — الأسعار دي أسعارك الخاصة${c.credit?'، وتقدر تطلب على الحساب':''}.`+(D.online.intro?' '+D.online.intro:'')}document.title=D.shop.name+' — اطلب أونلاين';
     const op=D.online;if(!F.pay){const p=op.payments.find(x=>x.on!==false);if(p)F.pay=p.id}if(!F.ship){const s=op.shipping.find(x=>x.on!==false);if(s)F.ship=s.id}}
-  render(parts[1]||'');
+  render(curView());
 }
 const clean=m=>String(m||'').replace(/^.*?:\s*/,'').replace('JWT','')||'حصلت مشكلة';
 function count(){return Object.values(CART).reduce((a,b)=>a+b,0)}
 function sub(){return Object.entries(CART).reduce((a,[id,q])=>{const p=D.products.find(x=>x.id===id);return a+(p?p.price*q:0)},0)}
 function shipFee(){const s=D.online.shipping.find(x=>x.id===F.ship);if(!s)return 0;let f=+s.fee||0;if(s.areas&&s.areas.length){const a=s.areas.find(x=>x.name===F.area);f=a?+a.fee:f}if(+s.freeOver>0&&sub()>=+s.freeOver)f=0;return f}
 function setQ(id,d){const p=D.products.find(x=>x.id===id);let q=(CART[id]||0)+d;if(q<0)q=0;if(D.online.showQty&&q>p.stock)q=p.stock;if(q)CART[id]=q;else delete CART[id];saveCart();render(curView())}
-function curView(){return decodeURIComponent(location.hash.slice(1)).split('/')[1]||''}
+function curView(){const p=decodeURIComponent(location.hash.slice(1)).split('/');return (p[1]==='c'?p[3]:p[1])||''}
 function render(v){$('#cartbtn').style.display=D?'':'none';$('#cc').textContent=count();
   $('#app').innerHTML=v==='cart'?vCart():v==='done'?vDone():vShop();window.scrollTo(0,v?0:window.scrollY)}
 function vShop(){const o=D.online,cats=[...new Set(D.products.map(p=>p.category).filter(Boolean))];const q=Q.trim().toLowerCase();
   const L=D.products.filter(p=>(!CAT||p.category===CAT)&&(!q||(p.name+' '+(p.brand||'')).toLowerCase().includes(q)));
   return `${o.intro?`<div class="intro">${esc(o.intro)}</div>`:''}
   <div class="bar"><input id="q" placeholder="🔍 دوّر على صنف…" value="${esc(Q)}" oninput="Q=this.value;const s=this.selectionStart;render('');const e=$('#q');e.focus();e.setSelectionRange(s,s)">${cats.length?`<select onchange="CAT=this.value;render('')"><option value="">كل الأقسام</option>${cats.map(c=>`<option ${c===CAT?'selected':''}>${esc(c)}</option>`).join('')}</select>`:''}</div>
-  <div class="grid">${L.map(p=>{const q=CART[p.id]||0,out=p.stock<=0;return `<div class="p"><div class="n">${esc(p.name)}</div><div class="m">${esc([p.brand,p.category,p.unit].filter(Boolean).join(' · '))}</div><div class="pr">${money(p.price)} ج</div><div>${out?'<span class="tag no">نفد</span>':o.showQty?`<span class="tag ok">متاح ${p.stock}</span>`:'<span class="tag ok">متاح</span>'}</div>
+  <div class="grid">${L.map(p=>{const q=CART[p.id]||0,out=p.stock<=0;return `<div class="p"><div class="n">${esc(p.name)}</div><div class="m">${esc([p.brand,p.category,p.unit].filter(Boolean).join(' · '))}</div><div class="pr">${money(p.price)} ${SYM()}</div><div>${out?'<span class="tag no">نفد</span>':o.showQty?`<span class="tag ok">متاح ${p.stock}</span>`:'<span class="tag ok">متاح</span>'}</div>
   <div class="row">${q?`<div class="qty"><button class="s" onclick="setQ('${p.id}',-1)">−</button><span>${q}</span><button onclick="setQ('${p.id}',1)" ${o.showQty&&q>=p.stock?'disabled':''}>+</button></div>`:`<button ${out?'disabled':''} onclick="setQ('${p.id}',1)" style="flex:1">➕ أضف للسلة</button>`}</div></div>`}).join('')||'<div class="mute">مفيش أصناف</div>'}</div>
-  ${count()?`<div style="position:sticky;bottom:10px;margin-top:14px"><button style="width:100%;padding:14px;font-size:17px" onclick="go('cart')">🛒 كمّل الطلب — ${count()} صنف — ${money(sub())} ج</button></div>`:''}
+  ${count()?`<div style="position:sticky;bottom:10px;margin-top:14px"><button style="width:100%;padding:14px;font-size:17px" onclick="go('cart')">🛒 كمّل الطلب — ${count()} صنف — ${money(sub())} ${SYM()}</button></div>`:''}
   ${D.shop.phone?`<p class="mute center" style="padding:20px">📞 للاستفسار: <a href="tel:${esc(D.shop.phone)}" dir="ltr">${esc(D.shop.phone)}</a></p>`:''}`}
 function vCart(){const o=D.online;if(!count())return `<div class="center">السلة فاضية<br><br><button onclick="go('')">رجوع للأصناف</button></div>`;
   const s=sub(),f=shipFee(),ship=o.shipping.find(x=>x.id===F.ship),pay=o.payments.find(x=>x.id===F.pay);
   return `<button class="s" onclick="go('')">→ رجوع للأصناف</button>
-  <div class="card" style="margin-top:10px"><h3 style="margin-top:0">🛒 طلبك</h3><table>${Object.entries(CART).map(([id,q])=>{const p=D.products.find(x=>x.id===id);return `<tr><td>${esc(p.name)}<div class="mute" style="font-size:12px">${money(p.price)} ج</div></td><td><div class="qty"><button class="s" onclick="setQ('${id}',-1)">−</button><span>${q}</span><button onclick="setQ('${id}',1)">+</button></div></td><td><b>${money(p.price*q)}</b></td></tr>`}).join('')}</table>
-  ${o.minOrder>0&&s<o.minOrder?`<div class="err">أقل قيمة للطلب ${money(o.minOrder)} ج</div>`:''}</div>
+  <div class="card" style="margin-top:10px"><h3 style="margin-top:0">🛒 طلبك</h3><table>${Object.entries(CART).map(([id,q])=>{const p=D.products.find(x=>x.id===id);return `<tr><td>${esc(p.name)}<div class="mute" style="font-size:12px">${money(p.price)} ${SYM()}</div></td><td><div class="qty"><button class="s" onclick="setQ('${id}',-1)">−</button><span>${q}</span><button onclick="setQ('${id}',1)">+</button></div></td><td><b>${money(p.price*q)}</b></td></tr>`}).join('')}</table>
+  ${o.minOrder>0&&s<o.minOrder?`<div class="err">أقل قيمة للطلب ${money(o.minOrder)} ${SYM()}</div>`:''}</div>
   <div class="card"><h3 style="margin-top:0">👤 بياناتك</h3><label>الاسم (أو اسم العيادة) *</label><input value="${esc(F.name)}" oninput="F.name=this.value;saveCart()"><label>رقم الموبايل (واتساب) *</label><input inputmode="tel" dir="ltr" value="${esc(F.phone)}" oninput="F.phone=this.value;saveCart()" placeholder="01xxxxxxxxx"></div>
-  <div class="card"><h3 style="margin-top:0">🚚 الاستلام / الشحن</h3>${o.shipping.filter(x=>x.on!==false).map(x=>`<label class="opt ${F.ship===x.id?'on':''}"><input type="radio" name="sh" ${F.ship===x.id?'checked':''} onchange="F.ship='${x.id}';F.area='';saveCart();render('cart')"><div><b>${esc(x.label)}</b><div class="mute" style="font-size:13px">${x.type==='pickup'?'مجانًا من المحل':x.areas&&x.areas.length?'حسب المنطقة':money(x.fee)+' ج'}${+x.freeOver>0?' · مجاني للطلبات فوق '+money(x.freeOver)+' ج':''}</div></div></label>`).join('')}
-  ${ship&&ship.areas&&ship.areas.length?`<label>المنطقة / المحافظة *</label><select onchange="F.area=this.value;saveCart();render('cart')"><option value="">اختار…</option>${ship.areas.map(a=>`<option value="${esc(a.name)}" ${F.area===a.name?'selected':''}>${esc(a.name)} — ${money(a.fee)} ج</option>`).join('')}</select>`:''}
+  <div class="card"><h3 style="margin-top:0">🚚 الاستلام / الشحن</h3>${o.shipping.filter(x=>x.on!==false).map(x=>`<label class="opt ${F.ship===x.id?'on':''}"><input type="radio" name="sh" ${F.ship===x.id?'checked':''} onchange="F.ship='${x.id}';F.area='';saveCart();render('cart')"><div><b>${esc(x.label)}</b><div class="mute" style="font-size:13px">${x.type==='pickup'?'مجانًا من المحل':x.areas&&x.areas.length?'حسب المنطقة':money(x.fee)+' '+SYM()}${+x.freeOver>0?' · مجاني للطلبات فوق '+money(x.freeOver)+' '+SYM():''}</div></div></label>`).join('')}
+  ${ship&&ship.areas&&ship.areas.length?`<label>المنطقة / المحافظة *</label><select onchange="F.area=this.value;saveCart();render('cart')"><option value="">اختار…</option>${ship.areas.map(a=>`<option value="${esc(a.name)}" ${F.area===a.name?'selected':''}>${esc(a.name)} — ${money(a.fee)} ${SYM()}</option>`).join('')}</select>`:''}
   ${ship&&ship.type!=='pickup'?`<label>العنوان بالتفصيل *</label><textarea rows="2" oninput="F.address=this.value;saveCart()">${esc(F.address)}</textarea>`:ship?`<div class="mute">📍 ${esc(D.shop.address||'هنبلغك بالعنوان على الواتساب')}</div>`:''}</div>
   <div class="card"><h3 style="margin-top:0">💳 طريقة الدفع</h3>${o.payments.filter(x=>x.on!==false).map(x=>`<label class="opt ${F.pay===x.id?'on':''}"><input type="radio" name="py" ${F.pay===x.id?'checked':''} onchange="F.pay='${x.id}';saveCart();render('cart')"><div><b>${esc(x.label)}</b>${x.prepaid?'<div class="mute" style="font-size:13px">دفع مقدم</div>':''}</div></label>`).join('')}
-  ${pay&&pay.prepaid?`<div class="intro" style="margin-top:8px">حوّل <b>${money(s+f)} ج</b> ${pay.info?'— '+esc(pay.info):''}<br>وبعدها اكتب رقم العملية أو اسم المحوِّل (ممكن تكتبه بعدين على الواتساب)</div><input placeholder="رقم العملية / اسم المحوِّل" value="${esc(F.payRef)}" oninput="F.payRef=this.value">`:pay&&pay.info?`<div class="mute">${esc(pay.info)}</div>`:''}
+  ${pay&&pay.prepaid?`<div class="intro" style="margin-top:8px">حوّل <b>${money(s+f)} ${SYM()}</b> ${pay.info?'— '+esc(pay.info):''}<br>وبعدها اكتب رقم العملية أو اسم المحوِّل (ممكن تكتبه بعدين على الواتساب)</div><input placeholder="رقم العملية / اسم المحوِّل" value="${esc(F.payRef)}" oninput="F.payRef=this.value">`:pay&&pay.info?`<div class="mute">${esc(pay.info)}</div>`:''}
   <label>ملاحظات (اختياري)</label><input value="${esc(F.note)}" oninput="F.note=this.value;saveCart()"></div>
-  <div class="card"><div class="tot"><span>الأصناف</span><span>${money(s)} ج</span></div><div class="tot"><span>الشحن</span><span>${ship&&ship.areas&&ship.areas.length&&!F.area?'—':money(f)+' ج'}</span></div><div class="tot big"><span>الإجمالي</span><span>${money(s+f)} ج</span></div>
+  <div class="card"><div class="tot"><span>الأصناف</span><span>${money(s)} ${SYM()}</span></div><div class="tot"><span>الشحن</span><span>${ship&&ship.areas&&ship.areas.length&&!F.area?'—':money(f)+' '+SYM()}</span></div><div class="tot big"><span>الإجمالي</span><span>${money(s+f)} ${SYM()}</span></div>
   ${ERR?`<div class="err">${esc(ERR)}</div>`:''}<button style="width:100%;padding:14px;font-size:17px;margin-top:10px" ${BUSY?'disabled':''} onclick="place()">${BUSY?'⏳ جاري الإرسال…':'✅ ابعت الطلب'}</button>
   <p class="mute" style="font-size:12px;margin-bottom:0">الأسعار والكميات بتتأكد من المحل وقت الطلب.</p></div>`}
 async function place(){if(BUSY)return;ERR='';BUSY=true;render('cart');
-  const {data,error}=await SB.rpc('store_place_order',{p_handle:H,p_order:{name:F.name,phone:F.phone,address:F.address,area:F.area,note:F.note,pay:F.pay,ship:F.ship,payRef:F.payRef,items:Object.entries(CART).map(([id,qty])=>({id,qty}))}});
+  const {data,error}=await SB.rpc('store_place_order',{p_handle:H,p_order:{portal:PT||undefined,name:F.name,phone:F.phone,address:F.address,area:F.area,note:F.note,pay:F.pay,ship:F.ship,payRef:F.payRef,items:Object.entries(CART).map(([id,qty])=>({id,qty}))}});
   BUSY=false;if(error){ERR=clean(error.message);render('cart');return}
-  try{localStorage.setItem('ds_last_'+H,JSON.stringify(data))}catch(e){}CART={};saveCart();go('done');}
-function vDone(){let d={};try{d=JSON.parse(localStorage.getItem('ds_last_'+H)||'{}')}catch(e){}if(!d.no)return vShop();
+  try{localStorage.setItem('ds_last_'+BASE,JSON.stringify(data))}catch(e){}CART={};saveCart();go('done');}
+function vDone(){let d={};try{d=JSON.parse(localStorage.getItem('ds_last_'+BASE)||'{}')}catch(e){}if(!d.no)return vShop();
   const url=location.href.split('#')[0]+'#track/'+d.token,ph=String(D.shop.phone||'').replace(/\D/g,'').replace(/^0/,'20');
-  return `<div class="card center"><div style="font-size:48px">✅</div><h2>طلبك وصل!</h2><p>رقم الطلب <b style="font-size:22px">#${d.no}</b><br>الإجمالي <b>${money(d.total)} ج</b>${d.shipping?' (منه شحن '+money(d.shipping)+' ج)':''}</p>
+  return `<div class="card center"><div style="font-size:48px">✅</div><h2>طلبك وصل!</h2><p>رقم الطلب <b style="font-size:22px">#${d.no}</b><br>الإجمالي <b>${money(d.total)} ${SYM()}</b>${d.shipping?' (منه شحن '+money(d.shipping)+' '+SYM()+')':''}</p>
   <p class="mute">هنكلمك نأكد الطلب. تقدر تتابع حالته من الرابط ده:</p><p><a href="${esc(url)}">📦 تابع طلبك</a></p>
   ${ph?`<p><a href="https://wa.me/${ph}?text=${encodeURIComponent('عملت طلب رقم #'+d.no+' من المتجر — '+url)}" target="_blank" rel="noopener"><button>💬 كلّم المحل واتساب</button></a></p>`:''}<button class="s" onclick="go('')">رجوع للمتجر</button></div>`}
 async function track(tok){$('#cartbtn').style.display='none';const {data,error}=await SB.rpc('store_track',{p_token:tok||''});
@@ -102,7 +109,7 @@ async function track(tok){$('#cartbtn').style.display='none';const {data,error}=
   <div class="steps">${o.status==='cancelled'?'<div class="x">❌ الطلب اتلغى</div>':flow.map((s,i)=>`<div class="${i<=ix?'d':''}">${ST[s]}</div>`).join('')}</div>
   ${o.courier||o.tracking_no?`<p>🚚 ${esc(o.courier||'')} ${o.tracking_no?'— رقم الشحنة <b>'+esc(o.tracking_no)+'</b>':''}</p>`:''}
   <table>${o.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td>${money(i.line)}</td></tr>`).join('')}</table>
-  <div class="tot"><span>الشحن (${esc(o.ship_label||'')})</span><span>${money(o.shipping)}</span></div><div class="tot big"><span>الإجمالي</span><span>${money(o.total)} ج</span></div>
+  <div class="tot"><span>الشحن (${esc(o.ship_label||'')})</span><span>${money(o.shipping)}</span></div><div class="tot big"><span>الإجمالي</span><span>${money(o.total)} ${SYM()}</span></div>
   <p>💳 ${esc(o.pay_label||'')} ${o.paid_confirmed?'<span class="tag ok">اتدفع</span>':''}</p>
   ${o.shop.phone?`<p class="mute">📞 ${esc(o.shop.phone)}</p>`:''}<a href="${location.href.split('#')[0]}#${esc(o.shop.handle)}"><button class="s">🛍️ اطلب تاني</button></a></div>`}
 window.addEventListener('hashchange',boot);boot();
