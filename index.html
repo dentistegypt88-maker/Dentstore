@@ -182,13 +182,13 @@ function buildOps(col,obj){const ops=[],st=[];const ex=(SRV[col]||{})[obj.id];
  if(col==='products'&&ex){st.push(...stockOps(obj.id,obj));if(!_same(obj,ex))ops.push({col,id:obj.id,data:obj})}
  else ops.push({col,id:obj.id,data:obj});
  return {ops,st}}
-async function commitOps(ops,st){if(!ops.length&&!st.length)return;
- const {data,error}=await SB.rpc('ds_commit',{p_shop:SHOP,p_ops:ops,p_stock:st,p_counter:null});
- if(error){const m=error.message||'';const msg=/row-level security|permission|مش مسموح/i.test(m)?'🚫 '+(m.includes('مش مسموح')?m:'مش مسموح لك بالعملية دي'):'⚠️ لم يتم الحفظ: '+m;
+async function commitOps(ops,st,counter){if(!ops.length&&!st.length)return null;
+ const {data,error}=await SB.rpc('ds_commit',{p_shop:SHOP,p_ops:ops,p_stock:st,p_counter:counter||null});
+ if(error){const m=error.message||'';const msg=/row-level security|permission|مش مسموح/i.test(m)?'🚫 '+(m.includes('مش مسموح')?m:'مش مسموح لك بالعملية دي'):/Failed to fetch|NetworkError|network|Load failed/i.test(m)?'⚠️ النت فاصل — العملية ما اتحفظتش، جرّب تاني':'⚠️ لم يتم الحفظ: '+m;
   // رجّع البيانات زي ما هي في السيرفر
   for(const o of ops.concat(st.map(x=>({col:'products',id:x.p})))){const d=(SRV[o.col]||{})[o.id];if(d)(S[o.col]=S[o.col]||{})[o.id]=JSON.parse(JSON.stringify(d));else if(S[o.col])delete S[o.col][o.id]}_alc={};
   toast(msg);throw new Error(msg)}
- (data&&data.docs||[]).forEach(d=>{(S[d.col]=S[d.col]||{})[d.id]=d.data;srvSet(d.col,d.id,d.data)});_alc={}}
+ (data&&data.docs||[]).forEach(d=>{(S[d.col]=S[d.col]||{})[d.id]=d.data;srvSet(d.col,d.id,d.data)});_alc={};return data&&data.no!=null?data.no:null}
 async function put(col,obj){
  if(CUR&&!obj.createdBy&&!(S[col]||{})[obj.id])obj.createdBy=CUR.name;
  const clean=JSON.parse(JSON.stringify(obj));(S[col]=S[col]||{})[obj.id]=clean;_alc={};
@@ -198,11 +198,13 @@ async function put(col,obj){
  const {ops,st}=buildOps(col,clean);await commitOps(ops,st);
 }
 // كذا حفظة مع بعض في عملية واحدة (يا كلها تتحفظ يا ولا حاجة)
-async function atomic(fn){if(TX)return fn();TX=[];let q;try{await fn();q=TX}finally{TX=null}
+// counter: لو العملية ليها رقم (فاتورة/شراء/مرتجع/عرض/صيانة) الرقم بيطلع من السيرفر مكان NO_PH
+const NO_PH='__NO__';
+async function atomic(fn,counter){if(TX)return fn();TX=[];let q;try{await fn();q=TX}catch(e){const t=TX||[];TX=null;for(const [col,obj] of t){const d=(SRV[col]||{})[obj.id];if(d)(S[col]=S[col]||{})[obj.id]=JSON.parse(JSON.stringify(d));else if(S[col])delete S[col][obj.id]}_alc={};throw e}finally{TX=null}
  const ops=[],st=[],seen={};
  for(const [col,obj] of q){const k=col+'|'+obj.id;seen[k]=[col,obj]}
  for(const [col,obj] of Object.values(seen)){const b=buildOps(col,obj);ops.push(...b.ops);st.push(...b.st)}
- await commitOps(ops,st)}
+ return await commitOps(ops,st,counter)}
 async function log(action,details){if(!SB||!SHOP||!CUR)return;await SB.from('audit_log').insert({shop_id:SHOP,user_id:CUR.id,user_name:CUR.name,action,summary:details?{details}:null})}
 function saveLocal(){}
 
@@ -489,13 +491,13 @@ function resetPu(){pu={partyType:'supplier',partyId:'',wh:pu.wh,date:today(),ref
 async function savePurchase(){if(saving)return;if(!pu.partyId)return toast('اختار المورد أو التاجر');if(!pu.items.length)return toast('ضيف أصناف');if(pu.items.some(x=>!(x.qty>0)||!(x.cost>=0)))return toast('راجع الكميات والأسعار');
  {const seen=new Set();for(const x of pu.items){const p=S.products[x.productId];if(!p.trackSerial)continue;const sn=parseSerials(x.serials);if(sn.length!==+x.qty)return toast(`❌ ${p.name}: لازم ${x.qty} سيريال (كاتب ${sn.length})`);for(const k of sn){if((S.units||{})[k])return toast('❌ السيريال '+k+' متسجل قبل كده');if(seen.has(k))return toast('❌ السيريال '+k+' متكرر');seen.add(k)}}}
  const t=puTotal(),paid=n2(pu.paid);if(paid>t+0.009)return toast('المدفوع أكبر من الإجمالي');saving=true;
- try{const no=Math.max(0,...Object.values(S.purchases).map(x=>+x.no||0))+1,id=uid(),pname=partyName(pu.partyType,pu.partyId),items=[],upd={};
-  for(const x of pu.items){const p=upd[x.productId]||JSON.parse(JSON.stringify(S.products[x.productId]));const prev=+p.cost||0;
-   const b=await addBatch(p,{qty:+x.qty,cost:n2(x.cost),expiry:x.expiry||'',batchNo:x.batchNo||'',supplier:`شراء ${no} — ${pname}`,date:pu.date,reprice:pu.reprice&&Math.abs(n2(x.cost)-prev)>0.009,wh:pu.wh,purchaseId:id});
+ try{const id=uid(),pname=partyName(pu.partyType,pu.partyId),items=[],upd={};
+  const no=await atomic(async()=>{for(const x of pu.items){const p=upd[x.productId]||JSON.parse(JSON.stringify(S.products[x.productId]));const prev=+p.cost||0;
+   const b=await addBatch(p,{qty:+x.qty,cost:n2(x.cost),expiry:x.expiry||'',batchNo:x.batchNo||'',supplier:`شراء ${NO_PH} — ${pname}`,date:pu.date,reprice:pu.reprice&&Math.abs(n2(x.cost)-prev)>0.009,wh:pu.wh,purchaseId:id});
    upd[x.productId]=p;items.push({productId:p.id,name:p.name,code:p.code,serials:p.trackSerial?parseSerials(x.serials):[],qty:+x.qty,cost:n2(x.cost),prevCost:prev,expiry:x.expiry||'',batchNo:x.batchNo||'',batchId:b.id,lineTotal:n2(x.qty*x.cost)})}
   for(const p of Object.values(upd))await put('products',p);
   for(const it of items)for(const sn of it.serials)await put('units',{id:sn,productId:it.productId,status:'in',wh:pu.wh,purchaseId:id,batchId:it.batchId,date:pu.date,createdAt:Date.now()});
-  await put('purchases',{id,no,date:pu.date,partyType:pu.partyType,partyId:pu.partyId,wh:pu.wh,ref:pu.ref,items,vat:n2(pu.vat),total:t,paid,method:pu.method,notes:pu.notes,createdAt:Date.now()});
+  await put('purchases',{id,no:NO_PH,date:pu.date,partyType:pu.partyType,partyId:pu.partyId,wh:pu.wh,ref:pu.ref,items,vat:n2(pu.vat),total:t,paid,method:pu.method,notes:pu.notes,createdAt:Date.now()});},'purchases');
   const ups=items.filter(x=>x.prevCost&&x.cost>x.prevCost).length;toast('✅ تم حفظ فاتورة الشراء رقم '+no+(ups?` — ⬆️ ${ups} صنف سعره زاد (اتسجل في التقرير)`:''));resetPu()}catch(e){toast('خطأ: '+(e.message||e))}finally{saving=false}}
 function viewPurchase(id){const x=S.purchases[id],a=allocP(x.partyType,x.partyId);openModal(`<h2>فاتورة شراء رقم ${x.no} ${x.cancelled?'<span class="tag t-bad">ملغاة</span>':''}</h2>
  <div class="mute">${esc(x.date)} — ${esc(partyName(x.partyType,x.partyId))} — ${esc(whName(x.wh))}${x.ref?' — رقم فاتورة المورد '+esc(x.ref):''}</div>
@@ -505,9 +507,9 @@ function viewPurchase(id){const x=S.purchases[id],a=allocP(x.partyType,x.partyId
 async function cancelPurchase(id){if(!can('cancel'))return toast('🚫 العملية دي محتاجة صلاحية مدير');const x=S.purchases[id];if(retsAll().some(r=>r.purchaseId===id))return toast('الفاتورة دي عليها مرتجع');
  for(const it of x.items){const p=S.products[it.productId],b=p&&(p.batches||[]).find(b=>b.id===it.batchId);if(!b||b.qty<it.qty)return toast(`❌ مينفعش تلغي: جزء من "${it.name}" اتباع أو اتحول`)}
  if(!(await ask(`إلغاء فاتورة الشراء رقم ${x.no} وخصم الكميات من المخزن؟`,'إلغاء الفاتورة',true)))return;
- for(const it of x.items){const p=JSON.parse(JSON.stringify(S.products[it.productId]));const b=p.batches.find(b=>b.id===it.batchId);b.qty=n2(b.qty-it.qty);await put('products',p);
+ await atomic(async()=>{for(const it of x.items){const p=JSON.parse(JSON.stringify(S.products[it.productId]));const b=p.batches.find(b=>b.id===it.batchId);b.qty=n2(b.qty-it.qty);await put('products',p);
   await put('movements',{id:uid(),type:'return',productId:p.id,qty:-it.qty,cost:it.cost,ref:'إلغاء فاتورة شراء '+x.no,date:today(),wh:x.wh,createdAt:Date.now()})}
- await put('purchases',Object.assign({},x,{cancelled:true}));toast('تم إلغاء فاتورة الشراء');render()}
+ await put('purchases',Object.assign({},x,{cancelled:true}))});toast('تم إلغاء فاتورة الشراء');render()}
 
 // ---------- المخازن والفروع ----------
 let tr={productId:'',from:'main',to:'',qty:'',note:''};
@@ -623,19 +625,20 @@ async function saveInvoice(doPrint){if(saving)return;
  if(c&&+c.creditLimit&&balance(c.id)+t.rem>+c.creditLimit&&!(await ask(`رصيد العميل هيبقى ${money(balance(c.id)+t.rem)} وده أكبر من حد الائتمان ${money(c.creditLimit)}. تكمل؟`,'كمّل')))return;
  saving=true;
  try{
- const no=Math.max(0,...Object.values(S.invoices).map(i=>+i.no||0))+1,invId=uid(),items=[];
+ const invId=uid(),items=[];
  const prodUpd={};
  for(const x of cart.items){const p=prodUpd[x.productId]||JSON.parse(JSON.stringify(S.products[x.productId]));const al=allocate(p,x.qty,cart.wh);if(!al)throw new Error('رصيد غير كافي: '+p.name);
   al.forEach(a=>{const b=p.batches.find(b=>b.id===a.batchId);b.qty=n2(b.qty-a.qty)});prodUpd[x.productId]=p;const lc=lineCalc(x);
   items.push({productId:x.productId,name:p.name,code:p.code,free:!!x.free,serials:p.trackSerial?parseSerials(x.serials):[],qty:x.qty,listPrice:p.prices[cart.tier],price:x.price,disc:+x.disc||0,unitNet:lc.unit,lineNet:lc.line,alloc:al,costTotal:n2(al.reduce((s,a)=>s+a.qty*a.cost,0))})}
  const prevBal=c?balance(c.id):0;
- const inv={id:invId,no,date:cart.date,customerId:cart.customerId,tier:cart.tier,wh:cart.wh,method:cart.method,items,subtotal:t.sub,discount:+cart.discount||0,net:t.net,vat:t.vat,vatRate:t.vatRate,shipping:t.ship,onlineOrder:cart.fromOrder||'',total:t.total,paid:n2(t.paid),remaining:t.rem,notes:cart.notes,prevBalance:prevBal,createdAt:Date.now()};
- await atomic(async()=>{for(const p of Object.values(prodUpd))await put('products',p);
- for(const it of items)await put('movements',{id:uid(),type:'out',productId:it.productId,qty:it.qty,price:it.unitNet,ref:`فاتورة ${no} — ${custName(cart.customerId)}`,date:cart.date,invoiceId:invId,wh:cart.wh,createdAt:Date.now()});
- await put('invoices',inv);});
+ const inv={id:invId,no:NO_PH,date:cart.date,customerId:cart.customerId,tier:cart.tier,wh:cart.wh,method:cart.method,items,subtotal:t.sub,discount:+cart.discount||0,net:t.net,vat:t.vat,vatRate:t.vatRate,shipping:t.ship,onlineOrder:cart.fromOrder||'',total:t.total,paid:n2(t.paid),remaining:t.rem,notes:cart.notes,prevBalance:prevBal,createdAt:Date.now()};
+ const no=await atomic(async()=>{for(const p of Object.values(prodUpd))await put('products',p);
+ for(const it of items)await put('movements',{id:uid(),type:'out',productId:it.productId,qty:it.qty,price:it.unitNet,ref:`فاتورة ${NO_PH} — ${custName(cart.customerId)}`,date:cart.date,invoiceId:invId,wh:cart.wh,createdAt:Date.now()});
+ await put('invoices',inv);
  for(const it of items)for(const sn of it.serials||[]){const u=S.units[sn],wm=+S.products[it.productId].warrantyMonths||0;if(u)await put('units',Object.assign({},u,{status:'sold',invoiceId:invId,customerId:cart.customerId,soldDate:cart.date,warrantyEnd:wm?addMonths(cart.date,wm):''}))}
- if(cart.fromOrder){const oid=cart.fromOrder;cart.fromOrder='';const oo=OO.list&&OO.list.find(x=>x.id===oid);if(oo)await ooUpdate(oid,{invoice_id:invId,status:['new','confirmed'].includes(oo.status)?'preparing':oo.status},'فاتورة '+no);else await SB.from('online_orders').update({invoice_id:invId,status:'preparing'}).eq('id',oid)}
  if(cart.fromQuote&&S.quotes[cart.fromQuote])await put('quotes',Object.assign({},S.quotes[cart.fromQuote],{status:'converted',invoiceId:invId}));
+ },'invoices');
+ if(cart.fromOrder){const oid=cart.fromOrder;cart.fromOrder='';const oo=OO.list&&OO.list.find(x=>x.id===oid);if(oo)await ooUpdate(oid,{invoice_id:invId,status:['new','confirmed'].includes(oo.status)?'preparing':oo.status},'فاتورة '+no);else await SB.from('online_orders').update({invoice_id:invId,status:'preparing'}).eq('id',oid)}
  toast('✅ تم حفظ الفاتورة رقم '+no);cart.fromQuote='';resetCart();if(doPrint)printInvoice(invId);
  }catch(e){toast('خطأ: '+(e.message||e))}finally{saving=false}}
 function invoiceHTML(i){const s=settings(),c=S.customers[i.customerId];return `<div style="direction:rtl;font-family:Tahoma,Arial">
@@ -651,11 +654,11 @@ function invoiceHTML(i){const s=settings(),c=S.customers[i.customerId];return `<
 function printInvoice(id){const i=S.invoices[id];printHTML(invoiceHTML(i),'فاتورة-'+i.no)}
 function viewInvoice(id){const i=S.invoices[id];openModal(invoiceHTML(i)+`<div class="row" style="margin-top:14px"><button onclick="printInvoice('${id}')">🖨️ طباعة</button>${S.customers[i.customerId]?waBtn(S.customers[i.customerId].phone,waInvoiceText(i),'ابعت الفاتورة واتساب'):''}${i.cancelled?'':`<button class="s" onclick="saleReturnDialog('${id}')">↩️ مرتجع</button>`}${!i.cancelled&&i.customerId&&invRemNow(i)>0?`<button onclick="payDialog('${i.customerId}','${id}')">💵 سداد على الفاتورة دي</button>`:''}${i.cancelled?'':`<button class="d" onclick="cancelInvoice('${id}')">إلغاء الفاتورة (مرتجع كامل)</button>`}<button class="s" onclick="closeModal()">إغلاق</button></div>`)}
 async function cancelInvoice(id){if(!can('cancel'))return toast('🚫 العملية دي محتاجة صلاحية مدير');const i=S.invoices[id];if(retsAll().some(r=>r.invoiceId===id))return toast('الفاتورة دي عليها مرتجع — استخدم المرتجع بدل الإلغاء');if(!(await ask(`إلغاء الفاتورة رقم ${i.no} وإرجاع البضاعة للمخزن؟`,'إلغاء الفاتورة',true)))return;
- for(const x of i.items){const p=JSON.parse(JSON.stringify(S.products[x.productId]||{}));if(!p.id)continue;
+ await atomic(async()=>{for(const x of i.items){const p=JSON.parse(JSON.stringify(S.products[x.productId]||{}));if(!p.id)continue;
   (x.alloc||[]).forEach(a=>{const b=p.batches.find(b=>b.id===a.batchId);if(b)b.qty=n2(b.qty+a.qty);else p.batches.push({id:a.batchId,qty:a.qty,cost:a.cost,expiry:a.expiry,date:i.date,batchNo:'مرتجع',wh:i.wh||'main'})});
   await put('products',p);await put('movements',{id:uid(),type:'return',productId:p.id,qty:x.qty,cost:x.unitNet,ref:'إلغاء فاتورة '+i.no,date:today(),createdAt:Date.now()})}
  for(const x of i.items)for(const sn of x.serials||[]){const u=(S.units||{})[sn];if(u)await put('units',Object.assign({},u,{status:'in',invoiceId:'',customerId:'',soldDate:'',warrantyEnd:''}))}
- await put('invoices',Object.assign({},i,{cancelled:true,cancelledAt:Date.now()}));toast('تم إلغاء الفاتورة');render()}
+ await put('invoices',Object.assign({},i,{cancelled:true,cancelledAt:Date.now()}))});toast('تم إلغاء الفاتورة');render()}
 
 // ---------- الفواتير ----------
 let ivf={q:'',from:'',to:''};
@@ -811,10 +814,10 @@ async function saveSaleReturn(id){const i=S.invoices[id],items=[],upd={};const f
   upd[x.productId]=p;items.push({productId:x.productId,name:x.name,qty:q,unitNet:x.unitNet,serials:(x.serials||[]).filter(sn=>S.units[sn]&&S.units[sn].status==='sold').slice(0,q),lineTotal:n2(q*x.unitNet*fac),costTotal:n2(back.reduce((s,b)=>s+b.qty*b.cost,0)),back})}
  if(!items.length)return toast('اكتب كمية المرتجع');const total=n2(items.reduce((a,x)=>a+x.lineTotal,0)),refund=n2($('#rt_ref').value);
  if(refund<0||refund>total+0.009)return toast('مبلغ الرد أكبر من قيمة المرتجع');if(!i.customerId&&Math.abs(refund-total)>0.009)return toast('العميل النقدي لازم ياخد قيمة المرتجع كاملة');
- const vat=i.vat?n2(total-total/(1+(+i.vatRate||0)/100)):0;const r={id:uid(),no:nextNo('returns'),kind:'sale',invoiceId:id,customerId:i.customerId,wh:i.wh||'main',date:today(),items,total,vat,refund,method:$('#rt_m').value,reason:$('#rt_n').value.trim(),createdAt:Date.now()};
- for(const x of items)for(const sn of x.serials||[])await put('units',Object.assign({},S.units[sn],{status:'in',wh:i.wh||'main',returnedAt:today()}));
+ const vat=i.vat?n2(total-total/(1+(+i.vatRate||0)/100)):0;const r={id:uid(),no:NO_PH,kind:'sale',invoiceId:id,customerId:i.customerId,wh:i.wh||'main',date:today(),items,total,vat,refund,method:$('#rt_m').value,reason:$('#rt_n').value.trim(),createdAt:Date.now()};
+ const no=await atomic(async()=>{for(const x of items)for(const sn of x.serials||[])await put('units',Object.assign({},S.units[sn],{status:'in',wh:i.wh||'main',returnedAt:today()}));
  for(const p of Object.values(upd))await put('products',p);for(const x of items)await put('movements',{id:uid(),type:'return',productId:x.productId,qty:x.qty,cost:x.unitNet,ref:`مرتجع بيع ${r.no} — فاتورة ${i.no}`,date:r.date,wh:r.wh,createdAt:Date.now()});
- await put('returns',r);closeModal();toast(`✅ مرتجع رقم ${r.no} بقيمة ${money(total)}${refund?' — اترد '+money(refund):' — اتخصم من حساب العميل'}`);render()}
+ await put('returns',r);},'returns');closeModal();toast(`✅ مرتجع رقم ${no} بقيمة ${money(total)}${refund?' — اترد '+money(refund):' — اتخصم من حساب العميل'}`);render()}
 function purReturnDialog(id){if(!can('cancel'))return toast('🚫 العملية دي محتاجة صلاحية مدير');const x=S.purchases[id];openModal(`<h2>↩️ مرتجع للمورد من فاتورة شراء ${x.no}</h2><div class="mute">${esc(partyName(x.partyType,x.partyId))} — ${esc(x.date)}</div>
  <div class="scroll"><table style="margin:10px 0"><tr><th>الصنف</th><th>المشترى</th><th>اترجع</th><th>باقي من الدفعة</th><th>السعر</th><th style="width:90px">كمية المرتجع</th></tr>${x.items.map((it,k)=>{const done=returnedQty('purchase',id,it.productId),b=(S.products[it.productId]?.batches||[]).find(b=>b.id===it.batchId),mx=Math.max(0,Math.min(it.qty-done,b?b.qty:0));return `<tr><td>${esc(it.name)}</td><td>${it.qty}</td><td>${done}</td><td>${b?b.qty:0}</td><td class="num">${money(it.cost)}</td><td><input type="number" step="any" min="0" max="${mx}" id="rq${k}" value="0" oninput="retPrevP('${id}')" ${mx<=0?'disabled':''}></td></tr>`}).join('')}</table></div>
  <div class="tot big"><span>قيمة المرتجع</span><span id="rt_t">0.00</span></div>
@@ -826,9 +829,9 @@ async function savePurReturn(id){const x=S.purchases[id],items=[],upd={},fac=pur
  for(const [k,it] of x.items.entries()){const q=+$('#rq'+k).value||0;if(!q)continue;const p=upd[it.productId]||JSON.parse(JSON.stringify(S.products[it.productId]));const b=p.batches.find(b=>b.id===it.batchId);const done=returnedQty('purchase',id,it.productId);
   if(!b||q<0||q>Math.min(it.qty-done,b.qty)+1e-9)return toast('كمية غلط في '+it.name);b.qty=n2(b.qty-q);upd[it.productId]=p;items.push({productId:it.productId,name:it.name,qty:q,cost:it.cost,lineTotal:n2(q*it.cost*fac),batchId:it.batchId})}
  if(!items.length)return toast('اكتب كمية المرتجع');const total=n2(items.reduce((a,y)=>a+y.lineTotal,0)),refund=n2($('#rt_ref').value);if(refund<0||refund>total+0.009)return toast('المبلغ أكبر من قيمة المرتجع');
- const r={id:uid(),no:nextNo('returns'),kind:'purchase',purchaseId:id,partyType:x.partyType,partyId:x.partyId,wh:x.wh||'main',date:today(),items,total,vat:x.vat?n2(total-total/fac):0,refund,method:$('#rt_m').value,reason:$('#rt_n').value.trim(),createdAt:Date.now()};
- for(const p of Object.values(upd))await put('products',p);for(const y of items)await put('movements',{id:uid(),type:'return',productId:y.productId,qty:-y.qty,cost:y.cost,ref:`مرتجع للمورد ${r.no} — فاتورة شراء ${x.no}`,date:r.date,wh:r.wh,createdAt:Date.now()});
- await put('returns',r);closeModal();toast(`✅ مرتجع للمورد بقيمة ${money(total)}`);render()}
+ const r={id:uid(),no:NO_PH,kind:'purchase',purchaseId:id,partyType:x.partyType,partyId:x.partyId,wh:x.wh||'main',date:today(),items,total,vat:x.vat?n2(total-total/fac):0,refund,method:$('#rt_m').value,reason:$('#rt_n').value.trim(),createdAt:Date.now()};
+ await atomic(async()=>{for(const p of Object.values(upd))await put('products',p);for(const y of items)await put('movements',{id:uid(),type:'return',productId:y.productId,qty:-y.qty,cost:y.cost,ref:`مرتجع للمورد ${r.no} — فاتورة شراء ${x.no}`,date:r.date,wh:r.wh,createdAt:Date.now()});
+ await put('returns',r);},'returns');closeModal();toast(`✅ مرتجع للمورد بقيمة ${money(total)}`);render()}
 function saleRetsIn(f,t){return retsAll().filter(r=>r.kind==='sale'&&inRange(r.date,f,t))}
 
 // ---------- الخزنة والمصروفات ----------
@@ -929,8 +932,8 @@ function quoteHTML(q){const s=settings(),c=S.customers[q.customerId];return `<di
  <table style="width:50%;margin-right:auto"><tr><td>الإجمالي</td><td>${money(q.subtotal)}</td></tr>${q.discount?`<tr><td>خصم</td><td>${money(q.discount)}</td></tr>`:''}${q.vat?`<tr><td>ضريبة ${q.vatRate}%</td><td>${money(q.vat)}</td></tr>`:''}<tr><td><b>الإجمالي النهائي</b></td><td><b>${money(q.total)}</b></td></tr></table>${q.notes?`<div>ملاحظات: ${esc(q.notes)}</div>`:''}<div style="margin-top:16px">الأسعار سارية حتى ${esc(q.validUntil)} وحسب توافر الكميات.</div></div>`}
 function waQuoteText(q){const s=settings(),c=S.customers[q.customerId];return `${s.shopName}\nعرض سعر رقم ${q.no} — ${q.date}\nالسادة: ${c?c.name:q.toName}\n\n${q.items.map(x=>`• ${x.name} × ${x.qty} = ${money(x.lineNet)}${x.free?' (مجاني)':''}`).join('\n')}\n\nالإجمالي: ${money(q.total)} ج${q.vat?' شامل الضريبة':''}\nساري حتى ${q.validUntil}\n\nفي انتظار تأكيدكم 🙏`}
 async function saveQuote(doPrint){if(!cart.items.length)return toast('ضيف أصناف');const c=S.customers[cart.customerId];if(!c&&!cart.qName)return toast('اختار العميل أو اكتب اسم الجهة');const t=cartTotals();
- const q={id:uid(),no:nextNo('quotes'),date:cart.date,customerId:cart.customerId,toName:cart.qName||'',toPhone:cart.qPhone||'',tier:cart.tier,wh:cart.wh,items:cart.items.map(x=>{const p=S.products[x.productId],lc=lineCalc(x);return {productId:x.productId,name:p.name,qty:x.qty,price:x.price,disc:+x.disc||0,free:!!x.free,unitNet:lc.unit,lineNet:lc.line}}),subtotal:t.sub,discount:+cart.discount||0,net:t.net,vat:t.vat,vatRate:t.vatRate,total:t.total,validUntil:new Date(Date.now()+(+cart.validDays||15)*864e5).toISOString().slice(0,10),notes:cart.notes,status:'open',createdAt:Date.now()};
- await put('quotes',q);toast('✅ تم حفظ عرض السعر رقم '+q.no);resetCart();if(doPrint)printHTML(quoteHTML(q),'عرض-سعر-'+q.no)}
+ const q={id:uid(),no:NO_PH,date:cart.date,customerId:cart.customerId,toName:cart.qName||'',toPhone:cart.qPhone||'',tier:cart.tier,wh:cart.wh,items:cart.items.map(x=>{const p=S.products[x.productId],lc=lineCalc(x);return {productId:x.productId,name:p.name,qty:x.qty,price:x.price,disc:+x.disc||0,free:!!x.free,unitNet:lc.unit,lineNet:lc.line}}),subtotal:t.sub,discount:+cart.discount||0,net:t.net,vat:t.vat,vatRate:t.vatRate,total:t.total,validUntil:new Date(Date.now()+(+cart.validDays||15)*864e5).toISOString().slice(0,10),notes:cart.notes,status:'open',createdAt:Date.now()};
+ const no=await atomic(async()=>{await put('quotes',q)},'quotes');const qq=S.quotes[q.id]||Object.assign(q,{no});toast('✅ تم حفظ عرض السعر رقم '+no);resetCart();if(doPrint)printHTML(quoteHTML(qq),'عرض-سعر-'+no)}
 function quoteState(q){return q.status==='converted'?'<span class="tag t-ok">اتحول لفاتورة</span>':q.status==='cancelled'?'<span class="tag t-bad">ملغي</span>':q.validUntil<today()?'<span class="tag t-warn">منتهي</span>':'<span class="tag t-info">مفتوح</span>'}
 function vQuotes(){const L=Object.values(S.quotes||{}).sort((a,b)=>b.no-a.no);return `<div class="toolbar"><a class="btn" href="#pos" onclick="cart.mode='quote'">➕ عرض سعر جديد</a></div><h1>📝 عروض الأسعار</h1>
  <div class="card scroll"><table><tr><th>رقم</th><th>التاريخ</th><th>إلى</th><th>الإجمالي</th><th>ساري حتى</th><th>الحالة</th><th></th></tr>${L.map(q=>{const c=S.customers[q.customerId];return `<tr><td class="b">${q.no}</td><td>${q.date}</td><td>${esc(c?c.code+' — '+c.name:q.toName)}</td><td class="num">${money(q.total)}</td><td>${esc(q.validUntil)}</td><td>${quoteState(q)}</td><td><button class="s sm" onclick="viewQuote('${q.id}')">عرض</button>${q.status==='open'?` <button class="sm" onclick="convertQuote('${q.id}')">🧾 حوّل لفاتورة</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="mute">لا يوجد</td></tr>'}</table></div>`}
@@ -992,8 +995,8 @@ function ticketForm(id,serial){const t=id?S.tickets[id]:{status:'received',date:
  <div class="f"><label>العطل / الشكوى</label><input id="tk_i" value="${esc(t.issue||'')}"></div><div class="f"><label>اللي اتعمل</label><input id="tk_w" value="${esc(t.work||'')}"></div>
  <div class="row"><div class="f"><label><input type="checkbox" id="tk_wr" style="width:auto" ${inW?'checked':''}> داخل الضمان (مجاني)</label></div><div class="f"><label>تكلفة الصيانة على العميل</label><input id="tk_ch" type="number" step="any" value="${t.charge||''}"></div><div class="f"><label>المدفوع</label><input id="tk_p" type="number" step="any" value="${t.paid||''}"></div><div class="f"><label>طريقة الدفع</label><select id="tk_m">${methodOpts(t.method||'كاش')}</select></div></div>
  <div class="row"><button onclick="saveTicket('${id||''}')">💾 حفظ</button>${id&&t.customerId&&S.customers[t.customerId]?waBtn(S.customers[t.customerId].phone,`أهلاً ${S.customers[t.customerId].name}، طلب الصيانة رقم ${t.no} (${t.device||''}) حالته: ${TKST[t.status]}.${t.charge?' التكلفة: '+money(t.charge)+' ج':''} — ${settings().shopName}`,'بلّغ العميل'):''}<button class="s" onclick="closeModal()">إغلاق</button></div>`)}
-async function saveTicket(id){const g=k=>$('#tk_'+k).value.trim();if(!g('dv')&&!g('s'))return toast('اكتب الجهاز أو السيريال');const t=Object.assign({},id?S.tickets[id]:{id:uid(),no:nextNo('tickets'),createdAt:Date.now()},{serial:g('s'),device:g('dv'),customerId:g('c'),custName:g('cn'),date:g('d')||today(),status:g('st'),issue:g('i'),work:g('w'),inWarranty:$('#tk_wr').checked,charge:n2(g('ch')),paid:n2(g('p')),method:g('m'),wh:(CUR&&CUR.wh)||'main'});
- if(t.status==='delivered'&&!t.deliveredAt)t.deliveredAt=today();await put('tickets',t);closeModal();toast('✅ تم حفظ طلب الصيانة رقم '+t.no);render()}
+async function saveTicket(id){const g=k=>$('#tk_'+k).value.trim();if(!g('dv')&&!g('s'))return toast('اكتب الجهاز أو السيريال');const t=Object.assign({},id?S.tickets[id]:{id:uid(),no:NO_PH,createdAt:Date.now()},{serial:g('s'),device:g('dv'),customerId:g('c'),custName:g('cn'),date:g('d')||today(),status:g('st'),issue:g('i'),work:g('w'),inWarranty:$('#tk_wr').checked,charge:n2(g('ch')),paid:n2(g('p')),method:g('m'),wh:(CUR&&CUR.wh)||'main'});
+ if(t.status==='delivered'&&!t.deliveredAt)t.deliveredAt=today();const no=await atomic(async()=>{await put('tickets',t)},t.no===NO_PH?'tickets':null);closeModal();toast('✅ تم حفظ طلب الصيانة رقم '+(no??t.no));render()}
 
 // ---------- الطلبيات المقترحة والأصناف الراكدة ----------
 function lastSupplierOf(pid){const L=activePur().filter(x=>x.items.some(i=>i.productId===pid)).sort(byDate);const x=L[L.length-1];return x?{type:x.partyType,id:x.partyId}:null}
