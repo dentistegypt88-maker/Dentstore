@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>كشف حساب</title>
+<style>
+body{margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:#f4f7f9;color:#1e293b;font-size:15px}
+header{background:#0e7490;color:#fff;padding:14px 16px}header h1{margin:0;font-size:19px}header div{opacity:.85;font-size:13px}
+main{max-width:900px;margin:0 auto;padding:14px}.card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px;margin-bottom:12px}
+.big{font-size:26px;font-weight:800}.bad{color:#dc2626}.ok{color:#16a34a}.mute{color:#64748b;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 6px;border-bottom:1px solid #e2e8f0;text-align:right}th{background:#f1f5f9;font-size:12px;color:#475569}
+.num{direction:ltr;text-align:left;white-space:nowrap}.scroll{overflow-x:auto}button{font:inherit;border:0;border-radius:8px;padding:10px 14px;background:#0e7490;color:#fff;cursor:pointer}
+.center{text-align:center;padding:40px 10px}@media print{button{display:none}}
+</style>
+</head>
+<body>
+<header><h1 id="t">كشف حساب</h1><div id="st"></div></header>
+<main id="app"><div class="center">⏳ جاري التحميل…</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SB=supabase.createClient('https://ewbrnrzpafiuoolgpjqa.supabase.co','sb_publishable_BtNacMZ7W39fjntrUp9Thg_JjOxrxYC',{auth:{persistSession:false}});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>(Math.round((+n||0)*100)/100).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2});
+(async()=>{const tok=location.hash.slice(1);const {data,error}=await SB.rpc('stmt_public',{p_token:tok});
+ if(error||!data){document.getElementById('app').innerHTML='<div class="center">😕 الكشف ده مش موجود أو اللينك غلط</div>';return}
+ const d=data.data,b=+d.balance||0;document.title='كشف حساب — '+d.cust.name;document.getElementById('t').textContent='🦷 '+d.shop.name;document.getElementById('st').textContent=[d.shop.phone,d.shop.address].filter(Boolean).join(' — ');
+ document.getElementById('app').innerHTML=`<div class="card"><div class="mute">كشف حساب</div><h2 style="margin:4px 0">${esc(d.cust.name)} <span class="mute">(${esc(d.cust.code)})</span></h2><div class="mute">محدّث لحد يوم ${esc(d.asOf)}</div>
+ <div style="margin-top:10px">${b>0.009?`الرصيد المستحق عليك<div class="big bad">${money(b)} ج</div>`:b<-0.009?`ليك عندنا<div class="big ok">${money(-b)} ج</div>`:'<div class="big ok">الحساب متقفل ✅</div>'}</div></div>
+ ${d.open&&d.open.length?`<div class="card"><h3 style="margin-top:0">فواتير لسه عليها فلوس</h3><table><tr><th>الفاتورة</th><th>التاريخ</th><th>الإجمالي</th><th>الباقي</th></tr>${d.open.map(i=>`<tr><td>${esc(i.no)}</td><td>${esc(i.date)}</td><td class="num">${money(i.total)}</td><td class="num bad">${money(i.rem)}</td></tr>`).join('')}</table></div>`:''}
+ <div class="card"><h3 style="margin-top:0">الحركة بالتفصيل</h3><div class="scroll"><table><tr><th>التاريخ</th><th>البيان</th><th>عليك</th><th>دفعت</th><th>الرصيد</th></tr><tr><td></td><td>رصيد افتتاحي</td><td></td><td></td><td class="num">${money(d.opening)}</td></tr>
+ ${d.rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.desc)}</td><td class="num">${r.debit?money(r.debit):''}</td><td class="num ok">${r.credit?money(r.credit):''}</td><td class="num"><b>${money(r.bal)}</b></td></tr>`).join('')}</table></div></div>
+ <div class="center" style="padding:10px"><button onclick="print()">🖨️ طباعة / حفظ PDF</button>${d.shop.phone?` <a href="https://wa.me/${String(d.shop.phone).replace(/\D/g,'').replace(/^0/,'20')}"><button>💬 كلّم المحل</button></a>`:''}</div>`})();
+</script>
+</body>
+</html>
