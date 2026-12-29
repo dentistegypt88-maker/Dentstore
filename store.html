@@ -66,7 +66,7 @@ const clean=m=>String(m||'').replace(/^.*?:\s*/,'').replace('JWT','')||'حصلت
 function count(){return Object.values(CART).reduce((a,b)=>a+b,0)}
 function sub(){return Object.entries(CART).reduce((a,[id,q])=>{const p=D.products.find(x=>x.id===id);return a+(p?p.price*q:0)},0)}
 function shipFee(){const s=D.online.shipping.find(x=>x.id===F.ship);if(!s)return 0;let f=+s.fee||0;if(s.areas&&s.areas.length){const a=s.areas.find(x=>x.name===F.area);f=a?+a.fee:f}if(+s.freeOver>0&&sub()>=+s.freeOver)f=0;return f}
-function setQ(id,d){const p=D.products.find(x=>x.id===id);let q=(CART[id]||0)+d;if(q<0)q=0;if(D.online.showQty&&q>p.stock)q=p.stock;if(q)CART[id]=q;else delete CART[id];saveCart();render(curView())}
+function setQ(id,d){const p=D.products.find(x=>x.id===id);let q=(CART[id]||0)+d;if(q<0)q=0;if(D.online.showQty&&q>p.stock)q=Math.floor(p.stock);if(q)CART[id]=q;else delete CART[id];saveCart();render(curView())}
 function curView(){const p=decodeURIComponent(location.hash.slice(1)).split('/');return (p[1]==='c'?p[3]:p[1])||''}
 function render(v){$('#cartbtn').style.display=D?'':'none';$('#cc').textContent=count();
   $('#app').innerHTML=v==='cart'?vCart():v==='done'?vDone():vShop();window.scrollTo(0,v?0:window.scrollY)}
